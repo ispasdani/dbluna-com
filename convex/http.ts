@@ -38,24 +38,37 @@ http.route({
         const lastName = (data.last_name ?? "").trim() || undefined;
         const imageUrl = data.image_url ?? undefined;
 
-        // New users default to the FREE plan explicitly. If FREE hasn't been
-        // seeded yet (see convex/plans.ts), this is a no-op — planId stays
-        // unset, which is equivalent to free/unauthorized as far as isPro()
-        // is concerned.
-        const freePlan = await ctx.runQuery(internal.plans.getBySlug, {
-          slug: "free",
-        });
+        if (event.type === "user.created") {
+          // New users default to the FREE plan explicitly. If FREE hasn't been
+          // seeded yet (see convex/plans.ts), this is a no-op — planId stays
+          // unset, which is equivalent to free/unauthorized as far as isPro()
+          // is concerned. `createUser` also protects existing users from having
+          // planId/credits overwritten if Clerk replays user.created.
+          const freePlan = await ctx.runQuery(internal.plans.getBySlug, {
+            slug: "free",
+          });
 
-        // Idempotent: will insert if missing, patch if exists
-        await ctx.runMutation(internal.users.createUser, {
-          clerkId: data.id,
-          email,
-          firstName,
-          lastName,
-          imageUrl,
-          credits: 0,
-          planId: freePlan?._id,
-        });
+          await ctx.runMutation(internal.users.createUser, {
+            clerkId: data.id,
+            email,
+            firstName,
+            lastName,
+            imageUrl,
+            credits: 0,
+            planId: freePlan?._id,
+          });
+        } else {
+          // Profile updates only: never pass default credits or free planId,
+          // and `createUser` will still insert gracefully if user.updated
+          // arrives out-of-order before user.created.
+          await ctx.runMutation(internal.users.createUser, {
+            clerkId: data.id,
+            email,
+            firstName,
+            lastName,
+            imageUrl,
+          });
+        }
 
         return new Response(null, { status: 200 });
       }

@@ -32,15 +32,26 @@ const isPublicRoute = createRouteMatcher([
   // ✅ read-only share-link viewer — must never require sign-in, that's the
   // whole point of an anonymous share link (see docs/archive/release-1-0/share-via-url-plan.md)
   "/d/view(.*)",
-
-  // If you want *some* API public, keep it narrow:
-  // "/api/public(.*)",
-  // Otherwise remove this and protect APIs by default.
-  "/api/(.*)",
 ]);
+
+const isApiRoute = createRouteMatcher(["/api/(.*)"]);
 
 export default clerkMiddleware(
   async (auth: ClerkMiddlewareAuth, req: NextRequest) => {
+    // Protect all API routes at the middleware boundary with a JSON 401
+    // (rather than a browser sign-in redirect), as defense-in-depth alongside
+    // each route handler's own auth & plan checks.
+    if (isApiRoute(req)) {
+      const { userId } = await auth();
+      if (!userId) {
+        return NextResponse.json(
+          { success: false, error: "Authentication required." },
+          { status: 401 },
+        );
+      }
+      return NextResponse.next();
+    }
+
     // Require sign-in for protected routes
     // ✅ This includes /d/[id] because it is NOT in isPublicRoute — /d/view is
     // the one exception, listed above.
