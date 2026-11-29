@@ -33,8 +33,9 @@ import { useCanvasStore } from "@/store/useCanvasStore";
 import { useUpgradeToastStore } from "@/store/useUpgradeToastStore";
 import { useCapabilities } from "@/components/diagram-general/capabilities-context";
 import { useCloudSync } from "@/hooks/use-cloud-sync";
-import { softDeleteCloudDiagram } from "@/lib/diagram-persistence";
+import { leaveCloudDiagram, softDeleteCloudDiagram } from "@/lib/diagram-persistence";
 import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
 import { SchemaThumb } from "@/components/diagram-general/schema-thumb";
 import { splitSchemaName } from "@/lib/schema-namespace";
 import { cn } from "@/lib/utils";
@@ -258,26 +259,40 @@ export function MyDiagramsDialog({ open, onOpenChange, readOnly = false }: MyDia
     setDeleteTargetId(id);
   };
 
+  const deleteTargetDiagram = deleteTargetId ? rawDiagrams[deleteTargetId] : undefined;
+  const deleteTargetCloudId =
+    deleteTargetDiagram?.storage === "cloud" && deleteTargetDiagram.cloudId
+      ? (deleteTargetDiagram.cloudId as Id<"diagrams">)
+      : null;
+  const deleteTargetMembers = useQuery(
+    api.diagramMembers.listMembers,
+    deleteTargetCloudId ? { diagramId: deleteTargetCloudId } : "skip"
+  );
+  const isDeleteTargetNonOwner = Boolean(
+    deleteTargetMembers?.allowed &&
+      deleteTargetMembers.myRole &&
+      deleteTargetMembers.myRole !== "owner"
+  );
+  const deleteTargetCollaboratorCount = deleteTargetMembers?.allowed
+    ? deleteTargetMembers.members.filter((m) => !m.isSelf).length
+    : 0;
+
   const confirmDelete = async () => {
     if (!deleteTargetId) return;
     const target = diagrams[deleteTargetId];
     if (target?.storage === "cloud" && target.cloudId) {
-      const result = await softDeleteCloudDiagram(target.cloudId);
+      const result = isDeleteTargetNonOwner
+        ? await leaveCloudDiagram(target.cloudId)
+        : await softDeleteCloudDiagram(target.cloudId);
       if (!result.ok) {
-        // The orphan guard (docs/archive/release-1-0/collaboration-plan.md Phase A §6) is a
-        // deliberate rejection, not a reachability problem — removing the
-        // local entry anyway would strand the owner's own access to a
-        // diagram that's still fully alive in the cloud with active
-        // collaborators. Stop here instead of the network-failure fallback.
-        if (result.message.includes("collaborators")) {
-          alert(result.message);
-          setDeleteTargetId(null);
-          return;
-        }
         // Genuine best-effort case (Convex unreachable, etc.): don't trap the
         // user unable to clean up their local list — proceed and flag that
         // the cloud copy may need manual cleanup.
-        alert("Removed locally; couldn't reach the cloud copy — it may need manual cleanup.");
+        alert(
+          isDeleteTargetNonOwner
+            ? "Removed locally; couldn't leave the shared diagram in the cloud — try again later."
+            : "Removed locally; couldn't reach the cloud copy — it may need manual cleanup."
+        );
       }
     }
     if (deleteTargetId === activeDiagramId) {
@@ -557,16 +572,28 @@ export function MyDiagramsDialog({ open, onOpenChange, readOnly = false }: MyDia
       <AlertDialog open={deleteTargetId !== null} onOpenChange={(v) => !v && setDeleteTargetId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete this diagram?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {isDeleteTargetNonOwner ? "Leave and remove this diagram?" : "Delete this diagram?"}
+            </AlertDialogTitle>
             <AlertDialogDescription>
               {deleteTargetId && diagrams[deleteTargetId]?.storage === "cloud"
-                ? "It's removed from this device and moved to trash in the cloud. This can't be undone here."
+                ? isDeleteTargetNonOwner
+                  ? "You'll leave this shared cloud diagram and remove your local copy from this device. Other members won't be affected."
+                  : deleteTargetCollaboratorCount > 0
+                    ? `${deleteTargetCollaboratorCount} ${deleteTargetCollaboratorCount === 1 ? "collaborator" : "collaborators"} will lose cloud access to this diagram (their local copies stay on their devices). It's removed from this device and moved to trash in the cloud.`
+                    : "It's removed from this device and moved to trash in the cloud. This can't be undone here."
                 : "It's removed from this device permanently. This can't be undone."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={confirmDelete}>Delete</AlertDialogAction>
+            <AlertDialogAction variant="destructive" onClick={confirmDelete}>
+              {isDeleteTargetNonOwner
+                ? "Leave & delete"
+                : deleteTargetCollaboratorCount > 0
+                  ? "Delete for everyone"
+                  : "Delete"}
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
