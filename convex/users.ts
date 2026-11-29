@@ -18,6 +18,7 @@ import {
   resolveSubscriptionStatus,
   shouldApplyPlanUpdate,
 } from "../lib/subscription-rules";
+import { buildExistingUserProfilePatch } from "../lib/user-sync";
 import {
   AI_CHAT_MONTHLY_CREDITS,
   AI_RATE_LIMIT_WINDOW_MS,
@@ -329,28 +330,22 @@ export const createUser = internalMutation({
       return id;
     }
 
-    // Idempotent: patch anything that changed / is newly provided
-    const patch = cleanPatch({
-      email: args.email,
-      firstName: args.firstName,
-      lastName: args.lastName,
-      imageUrl: args.imageUrl,
-      credits: args.credits,
+    // Idempotent profile sync: never overwrite an existing user's plan,
+    // credits, or subscription fields (a user.updated webhook or replayed
+    // user.created must never downgrade a Pro subscriber or wipe credits).
+    const patch = buildExistingUserProfilePatch(
+      existing,
+      {
+        email: args.email,
+        firstName: args.firstName,
+        lastName: args.lastName,
+        imageUrl: args.imageUrl,
+        planId: args.planId,
+      },
+      now()
+    );
 
-      subscriptionId: args.subscriptionId,
-      subscriptionStatus: args.subscriptionStatus,
-      currentPeriodStart: args.currentPeriodStart,
-      currentPeriodEnd: args.currentPeriodEnd,
-      cancelAtPeriodEnd: args.cancelAtPeriodEnd,
-      planId: args.planId,
-
-      updatedAt: now(),
-    });
-
-    // If only updatedAt would be written, skip
-    if (Object.keys(patch).length > 1) {
-      await ctx.db.patch(existing._id, patch);
-    }
+    await ctx.db.patch(existing._id, patch);
 
     return existing._id;
   },
@@ -493,8 +488,85 @@ export const deleteUser = internalMutation({
       .withIndex("by_clerk_id", (q) => q.eq("clerkId", args.clerkId))
       .unique();
 
-    if (!user) throw new ConvexError("User not found");
+    // Idempotent: Clerk/Svix webhooks have at-least-once delivery, so a
+    // redelivered user.deleted must succeed cleanly instead of failing forever.
+    if (!user) return { deleted: false };
+
+    // Clean up diagrams owned by this user and their child rows.
+    const ownedDiagrams = await ctx.db
+      .query("diagrams")
+      .withIndex("by_owner", (q) => q.eq("ownerId", user._id))
+      .collect();
+
+    for (const diagram of ownedDiagrams) {
+      const [members, invites, versions, presence, chatMessages] = await Promise.all([
+        ctx.db
+          .query("diagramMembers")
+          .withIndex("by_diagram", (q) => q.eq("diagramId", diagram._id))
+          .collect(),
+        ctx.db
+          .query("diagramInvites")
+          .withIndex("by_diagram", (q) => q.eq("diagramId", diagram._id))
+          .collect(),
+        ctx.db
+          .query("diagramVersions")
+          .withIndex("by_diagram", (q) => q.eq("diagramId", diagram._id))
+          .collect(),
+        ctx.db
+          .query("diagramPresence")
+          .withIndex("by_diagram", (q) => q.eq("diagramId", diagram._id))
+          .collect(),
+        ctx.db
+          .query("aiChatMessages")
+          .withIndex("by_diagram", (q) => q.eq("diagramId", diagram._id))
+          .collect(),
+      ]);
+
+      await Promise.all([
+        ...members.map((row) => ctx.db.delete(row._id)),
+        ...invites.map((row) => ctx.db.delete(row._id)),
+        ...versions.map((row) => ctx.db.delete(row._id)),
+        ...presence.map((row) => ctx.db.delete(row._id)),
+        ...chatMessages.map((row) => ctx.db.delete(row._id)),
+      ]);
+      await ctx.db.delete(diagram._id);
+    }
+
+    // Remove remaining collaborator memberships and presence on shared diagrams.
+    const remainingMemberships = await ctx.db
+      .query("diagramMembers")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .collect();
+
+    for (const membership of remainingMemberships) {
+      const presenceRow = await ctx.db
+        .query("diagramPresence")
+        .withIndex("by_diagram_and_user", (q) =>
+          q.eq("diagramId", membership.diagramId).eq("userId", user._id)
+        )
+        .unique();
+      if (presenceRow) await ctx.db.delete(presenceRow._id);
+      await ctx.db.delete(membership._id);
+    }
+
+    // Remove user-scoped reservations and preferences.
+    const [reservations, preferences] = await Promise.all([
+      ctx.db
+        .query("aiChatReservations")
+        .withIndex("by_user_and_created", (q) => q.eq("userId", user._id))
+        .collect(),
+      ctx.db
+        .query("userPreferences")
+        .withIndex("by_user", (q) => q.eq("userId", user._id))
+        .collect(),
+    ]);
+
+    await Promise.all([
+      ...reservations.map((row) => ctx.db.delete(row._id)),
+      ...preferences.map((row) => ctx.db.delete(row._id)),
+    ]);
 
     await ctx.db.delete(user._id);
+    return { deleted: true };
   },
 });
