@@ -3,7 +3,11 @@
 import { useCallback, useRef, useState } from "react";
 import { useCanvasStore } from "@/store/useCanvasStore";
 import { useEditorStore } from "@/store/useEditorStore";
-import { createCloudDiagram, pullCloudDiagram, softDeleteCloudDiagram } from "@/lib/diagram-persistence";
+import {
+  createCloudDiagram,
+  disconnectCloudDiagram,
+  pullCloudDiagram,
+} from "@/lib/diagram-persistence";
 
 // "Save to cloud" / "Make local-only" actions for a single local diagram id.
 // Opt-in, per-diagram — see docs/archive/release-1-0/paid-editing-access-plan.md's
@@ -79,7 +83,7 @@ export function useCloudSync(localId: string) {
         useEditorStore.getState().setCameraForDiagram(localId, pulled.camera);
       }
 
-      const result = await softDeleteCloudDiagram(cloudId);
+      const result = await disconnectCloudDiagram(cloudId);
       // Only sever the local link once the server actually confirms the
       // diagram has no other collaborators — otherwise (e.g. the orphan
       // guard rejected it) the diagram must stay "cloud" so it isn't left

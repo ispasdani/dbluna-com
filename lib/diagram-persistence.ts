@@ -161,7 +161,37 @@ export async function softDeleteCloudDiagram(
     const message =
       err instanceof ConvexError && typeof err.data === "string"
         ? err.data
+        : "Couldn't delete this diagram from the cloud — please try again.";
+    return { ok: false, message };
+  }
+}
+
+export async function disconnectCloudDiagram(
+  cloudId: string
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  try {
+    await convex.mutation(api.diagrams.disconnectFromCloud, { diagramId: toCloudId(cloudId) });
+    return { ok: true };
+  } catch (err) {
+    const message =
+      err instanceof ConvexError && typeof err.data === "string"
+        ? err.data
         : "Couldn't disconnect this diagram from the cloud — please try again.";
+    return { ok: false, message };
+  }
+}
+
+export async function leaveCloudDiagram(
+  cloudId: string
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  try {
+    await convex.mutation(api.diagramMembers.leaveDiagram, { diagramId: toCloudId(cloudId) });
+    return { ok: true };
+  } catch (err) {
+    const message =
+      err instanceof ConvexError && typeof err.data === "string"
+        ? err.data
+        : "Couldn't leave this diagram — please try again.";
     return { ok: false, message };
   }
 }

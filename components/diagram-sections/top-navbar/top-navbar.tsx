@@ -524,7 +524,10 @@ export function TopNavbar({ readOnly = false }: TopNavbarProps) {
           </DiagramButton>
 
           {/* Collaborators first, you last */}
-          <PresenceAvatars cloudId={currentDiagramData.cloudId} />
+          <PresenceAvatars
+            cloudId={currentDiagramData.cloudId}
+            onManageMembers={() => setIsInviteOpen(true)}
+          />
           <UserMenu />
         </div>
       </header>

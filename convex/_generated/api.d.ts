@@ -13,6 +13,7 @@ import type * as aiSpend from "../aiSpend.js";
 import type * as crons from "../crons.js";
 import type * as devBilling from "../devBilling.js";
 import type * as diagramInvites from "../diagramInvites.js";
+import type * as diagramMembers from "../diagramMembers.js";
 import type * as diagramPresence from "../diagramPresence.js";
 import type * as diagramVersions from "../diagramVersions.js";
 import type * as diagrams from "../diagrams.js";
@@ -34,6 +35,7 @@ declare const fullApi: ApiFromModules<{
   crons: typeof crons;
   devBilling: typeof devBilling;
   diagramInvites: typeof diagramInvites;
+  diagramMembers: typeof diagramMembers;
   diagramPresence: typeof diagramPresence;
   diagramVersions: typeof diagramVersions;
   diagrams: typeof diagrams;

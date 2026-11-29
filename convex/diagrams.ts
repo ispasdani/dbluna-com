@@ -227,7 +227,9 @@ export const get = query({
     // doc" and "no access" identically, so this changes no behavior there.
     if (!member) return null;
 
-    return await ctx.db.get(args.diagramId);
+    const diagram = await ctx.db.get(args.diagramId);
+    if (!diagram || diagram.isDeleted) return null;
+    return diagram;
   },
 });
 
@@ -491,6 +493,13 @@ export const update = mutation({
   },
 });
 
+/**
+ * Real deletion (My Diagrams): owner-only, cascades immediately by removing
+ * all memberships, pending invites, and presence rows so collaborators lose
+ * cloud access right away (their local copies survive as local-only via
+ * use-cloud-reconciliation.ts). Soft-deletes the diagram doc itself and keeps
+ * diagramVersions intact.
+ */
 export const deleteDiagram = mutation({
   args: { diagramId: v.id("diagrams") },
   handler: async (ctx, args) => {
@@ -514,20 +523,85 @@ export const deleteDiagram = mutation({
     if (!member || member.role !== "owner")
       throw new ConvexError("Only owner can delete");
 
-    // Shared by "delete for real" (My Diagrams) and "make local-only"
-    // (useCloudSync) — both sever this Convex row, so both must be
-    // blocked while other members exist, or a collaborator's access gets
-    // silently cut off with no warning to anyone (docs/archive/release-1-0/collaboration-plan.md
-    // Phase A §6).
+    const [members, invites, presence] = await Promise.all([
+      ctx.db
+        .query("diagramMembers")
+        .withIndex("by_diagram", (q) => q.eq("diagramId", args.diagramId))
+        .collect(),
+      ctx.db
+        .query("diagramInvites")
+        .withIndex("by_diagram", (q) => q.eq("diagramId", args.diagramId))
+        .collect(),
+      ctx.db
+        .query("diagramPresence")
+        .withIndex("by_diagram", (q) => q.eq("diagramId", args.diagramId))
+        .collect(),
+    ]);
+
+    await Promise.all([
+      ...members.map((row) => ctx.db.delete(row._id)),
+      ...invites.map((row) => ctx.db.delete(row._id)),
+      ...presence.map((row) => ctx.db.delete(row._id)),
+    ]);
+
+    await ctx.db.patch(args.diagramId, { isDeleted: true });
+  },
+});
+
+/**
+ * "Make local-only" (useCloudSync): owner-only, keeps the safety guard
+ * requiring all collaborators to be removed first so a harmless-sounding
+ * disconnect never silently cuts off teammates.
+ */
+export const disconnectFromCloud = mutation({
+  args: { diagramId: v.id("diagrams") },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new ConvexError("Unauthorized");
+
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_clerk_id", (q) => q.eq("clerkId", identity.subject))
+      .unique();
+
+    if (!user) throw new ConvexError("User not found");
+
+    const member = await ctx.db
+      .query("diagramMembers")
+      .withIndex("by_diagram_and_user", (q) =>
+        q.eq("diagramId", args.diagramId).eq("userId", user._id),
+      )
+      .unique();
+
+    if (!member || member.role !== "owner")
+      throw new ConvexError("Only owner can disconnect this diagram from the cloud.");
+
     const allMembers = await ctx.db
       .query("diagramMembers")
       .withIndex("by_diagram", (q) => q.eq("diagramId", args.diagramId))
       .collect();
     if (allMembers.length > 1) {
       throw new ConvexError(
-        "Remove all collaborators before deleting or disconnecting this diagram from the cloud.",
+        "Remove all collaborators before disconnecting this diagram from the cloud.",
       );
     }
+
+    const [invites, presence] = await Promise.all([
+      ctx.db
+        .query("diagramInvites")
+        .withIndex("by_diagram", (q) => q.eq("diagramId", args.diagramId))
+        .collect(),
+      ctx.db
+        .query("diagramPresence")
+        .withIndex("by_diagram", (q) => q.eq("diagramId", args.diagramId))
+        .collect(),
+    ]);
+
+    await Promise.all([
+      ...allMembers.map((row) => ctx.db.delete(row._id)),
+      ...invites.map((row) => ctx.db.delete(row._id)),
+      ...presence.map((row) => ctx.db.delete(row._id)),
+    ]);
 
     await ctx.db.patch(args.diagramId, { isDeleted: true });
   },

@@ -7,6 +7,7 @@ import {
   requireSignedIn,
   requirePro,
 } from "./guards";
+import { canAssignRole } from "../lib/member-permissions";
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const MAX_MEMBERS = 5;
@@ -21,7 +22,14 @@ export const create = mutation({
     role: v.union(v.literal("admin"), v.literal("editor"), v.literal("viewer")),
   },
   handler: async (ctx, args) => {
-    const { user, diagram } = await requireDiagramOwnerOrAdmin(ctx, args.diagramId);
+    const { user, diagram, role: actorRole } = await requireDiagramOwnerOrAdmin(
+      ctx,
+      args.diagramId
+    );
+
+    if (!canAssignRole(actorRole, args.role)) {
+      throw new ConvexError("Only the diagram owner can invite someone as an admin.");
+    }
 
     const plan = user.planId ? await ctx.db.get(user.planId) : null;
     requirePro(user, plan);
