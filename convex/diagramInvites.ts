@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { ConvexError } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import {
+  getDiagramOwnerOrAdmin,
   requireDiagramOwnerOrAdmin,
   requireSignedIn,
   requirePro,
@@ -74,7 +75,13 @@ export const revoke = mutation({
 export const listForDiagram = query({
   args: { diagramId: v.id("diagrams") },
   handler: async (ctx, args) => {
-    await requireDiagramOwnerOrAdmin(ctx, args.diagramId);
+    // Non-throwing: consumed reactively via useQuery in InviteDialog, so
+    // non-owners/admins (e.g. invited editors/viewers) must get a structured
+    // denial instead of crashing React render.
+    const access = await getDiagramOwnerOrAdmin(ctx, args.diagramId);
+    if (!access) {
+      return { allowed: false as const, invites: [] };
+    }
 
     const invites = await ctx.db
       .query("diagramInvites")
@@ -82,17 +89,20 @@ export const listForDiagram = query({
       .collect();
 
     const now = Date.now();
-    return invites
-      .filter((i) => !i.usedAt)
-      .map((i) => ({
-        _id: i._id,
-        token: i.token,
-        invitedEmail: i.invitedEmail,
-        role: i.role,
-        createdAt: i.createdAt,
-        expiresAt: i.expiresAt,
-        isExpired: i.expiresAt <= now,
-      }));
+    return {
+      allowed: true as const,
+      invites: invites
+        .filter((i) => !i.usedAt)
+        .map((i) => ({
+          _id: i._id,
+          token: i.token,
+          invitedEmail: i.invitedEmail,
+          role: i.role,
+          createdAt: i.createdAt,
+          expiresAt: i.expiresAt,
+          isExpired: i.expiresAt <= now,
+        })),
+    };
   },
 });
 
