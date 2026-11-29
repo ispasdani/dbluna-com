@@ -1,4 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@clerk/nextjs/server";
+import { fetchQuery } from "convex/nextjs";
+import { api } from "@/convex/_generated/api";
+import { EDITING_GATE_ENABLED } from "@/lib/feature-flags";
+import { resolvePublicHost, validatePort } from "@/lib/network-guard";
 
 type Engine = "postgresql" | "sqlserver";
 
@@ -9,6 +14,15 @@ interface ImportSchemaBody {
   user: string;
   password: string;
   database: string;
+}
+
+interface ResolvedConnection {
+  host: string;
+  port: number;
+  user: string;
+  password: string;
+  database: string;
+  serverName?: string;
 }
 
 interface ColumnInfo {
@@ -30,25 +44,83 @@ interface Relationship {
   targetCol: string;
 }
 
+interface PostgresColumnRow {
+  table_schema: string;
+  table_name: string;
+  column_name: string;
+  data_type: string;
+  is_nullable: string;
+  is_pk: boolean;
+}
+
+interface PostgresRelRow {
+  source_schema: string;
+  source_table: string;
+  source_col: string;
+  target_schema: string;
+  target_table: string;
+  target_col: string;
+}
+
+interface SqlServerColumnRow {
+  schema_name: string;
+  table_name: string;
+  column_name: string;
+  data_type: string;
+  is_nullable: boolean;
+  is_pk: boolean | number;
+}
+
+interface SqlServerRelRow {
+  source_schema: string;
+  source_table: string;
+  source_col: string;
+  target_schema: string;
+  target_table: string;
+  target_col: string;
+}
+
+const formatPostgresTableName = (schema: string, table: string) =>
+  schema === "public" ? table : `${schema}.${table}`;
+
+interface PgClientLike {
+  connect(): Promise<void>;
+  query<T>(text: string): Promise<{ rows: T[] }>;
+  end(): Promise<void>;
+}
+
+interface PgModule {
+  Client: new (config: Record<string, unknown>) => PgClientLike;
+}
+
 // ─── PostgreSQL ───────────────────────────────────────────────────────────────
 async function fetchPostgresSchema(
-  body: ImportSchemaBody,
+  conn: ResolvedConnection,
+  isProduction: boolean,
 ): Promise<{ tables: TableInfo[]; relationships: Relationship[] }> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { Client } = require("pg");
+  const { Client } = require("pg") as PgModule;
   const client = new Client({
-    host: body.host,
-    port: body.port,
-    user: body.user,
-    password: body.password,
-    database: body.database,
+    host: conn.host,
+    port: conn.port,
+    user: conn.user,
+    password: conn.password,
+    database: conn.database,
     connectionTimeoutMillis: 8000,
+    statement_timeout: 10000,
+    ssl: isProduction
+      ? {
+          rejectUnauthorized: true,
+          ...(conn.serverName ? { servername: conn.serverName } : {}),
+        }
+      : undefined,
   });
   await client.connect();
 
   try {
-    const { rows } = await client.query(
+    const { rows } = await client.query<PostgresColumnRow>(
       `SELECT
+         c.table_schema,
          c.table_name,
          c.column_name,
          c.udt_name          AS data_type,
@@ -56,22 +128,24 @@ async function fetchPostgresSchema(
          CASE WHEN pk.column_name IS NOT NULL THEN true ELSE false END AS is_pk
        FROM information_schema.columns c
        LEFT JOIN (
-         SELECT kcu.table_name, kcu.column_name
+         SELECT kcu.table_schema, kcu.table_name, kcu.column_name
          FROM information_schema.table_constraints tc
          JOIN information_schema.key_column_usage kcu
            ON tc.constraint_name = kcu.constraint_name
-          AND tc.table_schema     = kcu.table_schema
+          AND tc.table_schema    = kcu.table_schema
          WHERE tc.constraint_type = 'PRIMARY KEY'
-           AND tc.table_schema    = $1
-       ) pk ON pk.table_name = c.table_name AND pk.column_name = c.column_name
-       WHERE c.table_schema = $1
-         AND c.table_name NOT LIKE 'pg_%'
-       ORDER BY c.table_name, c.ordinal_position`,
-      [body.database === "public" ? "public" : "public"],
+       ) pk
+         ON pk.table_schema = c.table_schema
+        AND pk.table_name   = c.table_name
+        AND pk.column_name  = c.column_name
+       WHERE c.table_schema NOT IN ('pg_catalog', 'information_schema')
+         AND c.table_schema NOT LIKE 'pg_%'
+         AND c.table_name   NOT LIKE 'pg_%'
+       ORDER BY c.table_schema, c.table_name, c.ordinal_position`,
     );
     const tables = groupColumns(
-      rows.map((r: any) => ({
-        table_name: r.table_name,
+      rows.map((r) => ({
+        table_name: formatPostgresTableName(r.table_schema, r.table_name),
         column_name: r.column_name,
         data_type: r.data_type,
         is_nullable: r.is_nullable === "YES" ? "YES" : "NO",
@@ -79,28 +153,30 @@ async function fetchPostgresSchema(
       })),
     );
 
-    const relRes = await client.query(
+    const relRes = await client.query<PostgresRelRow>(
       `SELECT
-          tc.table_name AS source_table,
-          kcu.column_name AS source_col,
-          ccu.table_name AS target_table,
-          ccu.column_name AS target_col
+          tc.table_schema  AS source_schema,
+          tc.table_name    AS source_table,
+          kcu.column_name  AS source_col,
+          ccu.table_schema AS target_schema,
+          ccu.table_name   AS target_table,
+          ccu.column_name  AS target_col
        FROM information_schema.table_constraints AS tc
        JOIN information_schema.key_column_usage AS kcu
          ON tc.constraint_name = kcu.constraint_name
-         AND tc.table_schema = kcu.table_schema
+        AND tc.table_schema    = kcu.table_schema
        JOIN information_schema.constraint_column_usage AS ccu
          ON ccu.constraint_name = tc.constraint_name
-         AND ccu.table_schema = tc.table_schema
+        AND ccu.table_schema    = tc.table_schema
        WHERE tc.constraint_type = 'FOREIGN KEY'
-         AND tc.table_schema = $1`,
-      [body.database === "public" ? "public" : "public"],
+         AND tc.table_schema NOT IN ('pg_catalog', 'information_schema')
+         AND tc.table_schema NOT LIKE 'pg_%'`,
     );
 
-    const relationships: Relationship[] = relRes.rows.map((r: any) => ({
-      sourceTable: r.source_table,
+    const relationships: Relationship[] = relRes.rows.map((r) => ({
+      sourceTable: formatPostgresTableName(r.source_schema, r.source_table),
       sourceCol: r.source_col,
-      targetTable: r.target_table,
+      targetTable: formatPostgresTableName(r.target_schema, r.target_table),
       targetCol: r.target_col,
     }));
 
@@ -112,27 +188,30 @@ async function fetchPostgresSchema(
 
 // ─── SQL Server ───────────────────────────────────────────────────────────────
 async function fetchSqlServerSchema(
-  body: ImportSchemaBody,
+  conn: ResolvedConnection,
+  isProduction: boolean,
 ): Promise<{ tables: TableInfo[]; relationships: Relationship[] }> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const sql = require("mssql");
 
   const config = {
-    user: body.user,
-    password: body.password,
-    server: body.host,
-    port: body.port,
-    database: body.database,
+    user: conn.user,
+    password: conn.password,
+    server: conn.host,
+    port: conn.port,
+    database: conn.database,
+    connectionTimeout: 8000,
+    requestTimeout: 10000,
     options: {
-      encrypt: false, // For local dev
-      trustServerCertificate: true,
-      connectTimeout: 8000,
+      encrypt: isProduction,
+      trustServerCertificate: !isProduction,
+      ...(conn.serverName ? { serverName: conn.serverName } : {}),
     },
   };
 
   const pool = await sql.connect(config);
   try {
-    const { recordset } = await pool.request().query(`
+    const { recordset } = (await pool.request().query(`
       SELECT 
           s.name AS schema_name,
           t.name AS table_name,
@@ -146,10 +225,10 @@ async function fetchSqlServerSchema(
       JOIN sys.types ty ON c.user_type_id = ty.user_type_id
       LEFT JOIN sys.index_columns ic ON ic.object_id = c.object_id AND ic.column_id = c.column_id AND ic.index_id = 1
       WHERE t.is_ms_shipped = 0
-    `);
+    `)) as { recordset: SqlServerColumnRow[] };
 
     const tables = groupColumns(
-      recordset.map((r: any) => ({
+      recordset.map((r) => ({
         table_name: `[${r.schema_name}].[${r.table_name}]`,
         column_name: r.column_name,
         data_type: r.data_type,
@@ -158,7 +237,7 @@ async function fetchSqlServerSchema(
       })),
     );
 
-    const relRes = await pool.request().query(`
+    const relRes = (await pool.request().query(`
       SELECT 
           s1.name AS source_schema,
           t1.name AS source_table,
@@ -174,9 +253,9 @@ async function fetchSqlServerSchema(
       JOIN sys.tables t2 ON fk.referenced_object_id = t2.object_id
       JOIN sys.schemas s2 ON t2.schema_id = s2.schema_id
       JOIN sys.columns c2 ON fkc.referenced_object_id = c2.object_id AND fkc.referenced_column_id = c2.column_id
-    `);
+    `)) as { recordset: SqlServerRelRow[] };
 
-    const relationships: Relationship[] = relRes.recordset.map((r: any) => ({
+    const relationships: Relationship[] = relRes.recordset.map((r) => ({
       sourceTable: `[${r.source_schema}].[${r.source_table}]`,
       sourceCol: r.source_col,
       targetTable: `[${r.target_schema}].[${r.target_table}]`,
@@ -216,7 +295,26 @@ function groupColumns(
 
 // ─── Route handler ────────────────────────────────────────────────────────────
 export async function POST(req: NextRequest) {
-  let body: ImportSchemaBody;
+  const { userId, getToken } = await auth();
+  if (!userId) {
+    return NextResponse.json(
+      { success: false, error: "Sign in to import a schema." },
+      { status: 401 },
+    );
+  }
+
+  if (EDITING_GATE_ENABLED) {
+    const token = (await getToken({ template: "convex" })) ?? undefined;
+    const { isPro } = await fetchQuery(api.users.getCurrentUserPlan, {}, { token });
+    if (!isPro) {
+      return NextResponse.json(
+        { success: false, error: "Upgrade to Pro to import a schema." },
+        { status: 403 },
+      );
+    }
+  }
+
+  let body: Partial<ImportSchemaBody>;
   try {
     body = await req.json();
   } catch {
@@ -227,33 +325,85 @@ export async function POST(req: NextRequest) {
   }
 
   const { engine } = body;
+  if (engine !== "postgresql" && engine !== "sqlserver") {
+    return NextResponse.json(
+      { success: false, error: `Unsupported engine: ${String(engine ?? "")}` },
+      { status: 400 },
+    );
+  }
 
+  if (
+    typeof body.host !== "string" ||
+    !body.host.trim() ||
+    typeof body.user !== "string" ||
+    !body.user.trim() ||
+    typeof body.database !== "string" ||
+    !body.database.trim() ||
+    typeof body.password !== "string"
+  ) {
+    return NextResponse.json(
+      { success: false, error: "Host, user, password, and database are required." },
+      { status: 400 },
+    );
+  }
+
+  let port: number;
   try {
-    let result: { tables: TableInfo[]; relationships: Relationship[] };
-    if (engine === "postgresql") {
-      result = await fetchPostgresSchema(body);
-    } else if (engine === "sqlserver") {
-      result = await fetchSqlServerSchema(body);
-    } else {
+    port = validatePort(body.port);
+  } catch (err) {
+    return NextResponse.json(
+      { success: false, error: err instanceof Error ? err.message : "Invalid port." },
+      { status: 400 },
+    );
+  }
+
+  const isProduction = process.env.NODE_ENV === "production";
+  let resolvedHost = body.host.trim();
+  let serverName: string | undefined;
+
+  // In production, refuse private/internal/metadata targets and pin the
+  // connection to the resolved public IP to prevent SSRF and DNS rebinding.
+  // Local dev keeps localhost working so developers can import local DBs.
+  if (isProduction) {
+    try {
+      const resolved = await resolvePublicHost(resolvedHost);
+      resolvedHost = resolved.address;
+      serverName = resolved.serverName;
+    } catch (err) {
       return NextResponse.json(
-        { success: false, error: `Unsupported engine: ${engine}` },
+        { success: false, error: err instanceof Error ? err.message : "Invalid host." },
         { status: 400 },
       );
     }
+  }
+
+  const conn: ResolvedConnection = {
+    host: resolvedHost,
+    port,
+    user: body.user.trim(),
+    password: body.password,
+    database: body.database.trim(),
+    serverName,
+  };
+
+  try {
+    const result =
+      engine === "postgresql"
+        ? await fetchPostgresSchema(conn, isProduction)
+        : await fetchSqlServerSchema(conn, isProduction);
+
     return NextResponse.json({
       success: true,
       tables: result.tables,
       relationships: result.relationships,
     });
-  } catch (err: any) {
-    const msg: string = err?.message ?? String(err);
-    // Friendly message for missing native drivers
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
     if (msg.includes("Cannot find module")) {
-      const pkg = engine === "sqlserver" ? "mssql" : "pg";
       return NextResponse.json(
         {
           success: false,
-          error: `Driver package "${pkg}" is not installed. Run: npm install ${pkg}`,
+          error: "Database import driver is unavailable on this server.",
         },
         { status: 500 },
       );
