@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation, mutation, query } from "./_generated/server";
-import { requireDiagramViewer } from "./guards";
+import { getDiagramViewer, requireDiagramViewer } from "./guards";
 
 const STALE_AFTER_MS = 30 * 1000;
 const CLEANUP_AFTER_MS = 10 * 60 * 1000;
@@ -33,7 +33,10 @@ export const heartbeat = mutation({
 export const listActive = query({
   args: { diagramId: v.id("diagrams") },
   handler: async (ctx, args) => {
-    const { user: caller } = await requireDiagramViewer(ctx, args.diagramId);
+    // Non-throwing: consumed reactively via useQuery in PresenceAvatars.
+    const access = await getDiagramViewer(ctx, args.diagramId);
+    if (!access) return [];
+    const { user: caller } = access;
 
     const rows = await ctx.db
       .query("diagramPresence")

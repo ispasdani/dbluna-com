@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { requireProDiagramEditor, requireProDiagramViewer } from "./guards";
+import { getProDiagramViewer, requireProDiagramEditor } from "./guards";
 
 // docs/archive/plans/ai-chat-credits-and-sync-plan.md, Phase 2. Append-only by design — reuses
 // guards.ts's existing diagram-role guards verbatim, nothing new needed there.
@@ -8,7 +8,10 @@ import { requireProDiagramEditor, requireProDiagramViewer } from "./guards";
 export const list = query({
   args: { diagramId: v.id("diagrams") },
   handler: async (ctx, args) => {
-    await requireProDiagramViewer(ctx, args.diagramId);
+    // Non-throwing: consumed reactively via useQuery in useCloudAiChatSync, so
+    // a lapsed-Pro user or revoked collaborator never crashes the editor.
+    const access = await getProDiagramViewer(ctx, args.diagramId);
+    if (!access.ok) return [];
 
     return ctx.db
       .query("aiChatMessages")

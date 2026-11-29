@@ -43,9 +43,9 @@ function relativeTime(t: number): string {
 // InviteDialog's structure exactly: a local diagram gets a "sync to cloud
 // first" step, not a hidden button (matches Export/Share/Invite's existing
 // "gate on click, not on visibility" pattern). A Free user hits the same
-// "Upgrade to Pro" alert that saveToCloud() already surfaces; a Pro user
-// with a cloud diagram whose Pro plan lapsed hits diagramVersions.list's
-// own requireProDiagramViewer guard instead, surfaced below as errorMessage.
+// "Upgrade to Pro" alert that saveToCloud() already surfaces; a Free
+// collaborator or lapsed-Pro owner receives a non-throwing `{ allowed: false }`
+// response from diagramVersions.list, surfaced cleanly below without crashing.
 export function HistoryDialog({ open, onOpenChange, localId }: HistoryDialogProps) {
   const diagram = useCanvasStore((s) => (localId ? s.diagrams[localId] : undefined));
   const { storage, isBusy: isSyncing, saveToCloud } = useCloudSync(localId ?? "");
@@ -71,10 +71,24 @@ export function HistoryDialog({ open, onOpenChange, localId }: HistoryDialogProp
   const cloudId = diagram?.cloudId as Id<"diagrams"> | null | undefined;
   const updateDiagram = useMutation(api.diagrams.update);
   const restoreVersion = useMutation(api.diagramVersions.restore);
-  const versions = useQuery(
+  // Only subscribe while the dialog is open — avoids firing a Convex query
+  // on every cloud diagram load when the dialog is closed.
+  const versionsQuery = useQuery(
     api.diagramVersions.list,
-    cloudId ? { diagramId: cloudId } : "skip"
+    open && cloudId ? { diagramId: cloudId } : "skip"
   );
+  const accessDeniedMessage =
+    versionsQuery && !versionsQuery.allowed
+      ? versionsQuery.reason === "not-pro"
+        ? "Upgrade to Pro to view and restore version history."
+        : "You don't have access to this diagram's version history."
+      : null;
+  const versions =
+    versionsQuery === undefined
+      ? undefined
+      : versionsQuery.allowed
+        ? versionsQuery.versions
+        : [];
 
   const reset = () => {
     setLabelInput("");
@@ -187,6 +201,13 @@ export function HistoryDialog({ open, onOpenChange, localId }: HistoryDialogProp
               </button>
             </div>
           </>
+        ) : accessDeniedMessage ? (
+          <div className={styles.body}>
+            <div className={cn(styles.note, styles.noteError)} role="alert">
+              <AlertCircle className="size-4" />
+              <span>{accessDeniedMessage}</span>
+            </div>
+          </div>
         ) : (
           <div className={styles.body}>
             <div className={styles.field}>

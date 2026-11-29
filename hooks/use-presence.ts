@@ -21,7 +21,9 @@ export function usePresence(cloudId: string | null | undefined) {
 
     const beat = () => {
       if (cancelled) return;
-      void heartbeat({ diagramId });
+      void heartbeat({ diagramId }).catch(() => {
+        // Best-effort presence — ignore transient offline or revoked-access errors.
+      });
     };
 
     beat();

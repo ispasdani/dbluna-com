@@ -45,10 +45,14 @@ export function InviteDialog({ open, onOpenChange, localId }: InviteDialogProps)
   const cloudId = diagram?.cloudId as Id<"diagrams"> | null | undefined;
   const createInvite = useMutation(api.diagramInvites.create);
   const revokeInvite = useMutation(api.diagramInvites.revoke);
-  const pendingInvites = useQuery(
+  // Only subscribe while the dialog is open — avoids firing a Convex query
+  // on every cloud diagram load when the dialog is closed.
+  const invitesQuery = useQuery(
     api.diagramInvites.listForDiagram,
-    cloudId ? { diagramId: cloudId } : "skip"
+    open && cloudId ? { diagramId: cloudId } : "skip"
   );
+  const canManageInvites = invitesQuery === undefined ? true : invitesQuery.allowed;
+  const pendingInvites = invitesQuery?.allowed ? invitesQuery.invites : undefined;
 
   const reset = () => {
     setInvitedEmail("");
@@ -152,6 +156,13 @@ export function InviteDialog({ open, onOpenChange, localId }: InviteDialogProps)
               </button>
             </div>
           </>
+        ) : !canManageInvites ? (
+          <div className={styles.body}>
+            <div className={cn(styles.note, styles.noteInfo)} role="status">
+              <AlertCircle className="size-4" />
+              <span>Only the diagram owner or an admin can invite collaborators or manage pending invites.</span>
+            </div>
+          </div>
         ) : (
           <div className={styles.body}>
             {createdLink ? (
@@ -264,7 +275,7 @@ export function InviteDialog({ open, onOpenChange, localId }: InviteDialogProps)
           </div>
         )}
 
-        {isCloud && (
+        {isCloud && canManageInvites && (
           <div className={styles.foot}>
             {createdLink ? (
               <>

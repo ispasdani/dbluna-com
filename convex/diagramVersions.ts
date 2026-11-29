@@ -3,7 +3,7 @@ import { ConvexError } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { requireProDiagramViewer, requireProDiagramEditor } from "./guards";
+import { getProDiagramViewer, requireProDiagramEditor } from "./guards";
 
 // docs/archive/release-1-0/version-history-plan.md — decisions: 30 min auto-snapshot gap
 // (resets on any save, auto or manual), 20-version cap on auto snapshots
@@ -76,7 +76,17 @@ export async function maybeAutoSnapshot(
 export const list = query({
   args: { diagramId: v.id("diagrams") },
   handler: async (ctx, args) => {
-    await requireProDiagramViewer(ctx, args.diagramId);
+    // Non-throwing: consumed reactively via useQuery in HistoryDialog, so a
+    // Free collaborator or lapsed-Pro owner receives a structured denial
+    // rather than an uncaught render error.
+    const access = await getProDiagramViewer(ctx, args.diagramId);
+    if (!access.ok) {
+      return {
+        allowed: false as const,
+        reason: access.reason,
+        versions: [],
+      };
+    }
 
     const versions = await ctx.db
       .query("diagramVersions")
@@ -92,13 +102,16 @@ export const list = query({
         .map((c) => [c._id, [c.firstName, c.lastName].filter(Boolean).join(" ")])
     );
 
-    return versions.map((ver) => ({
-      _id: ver._id,
-      createdAt: ver.createdAt,
-      kind: ver.kind,
-      label: ver.label,
-      createdByName: nameById.get(ver.createdBy) ?? "Someone",
-    }));
+    return {
+      allowed: true as const,
+      versions: versions.map((ver) => ({
+        _id: ver._id,
+        createdAt: ver.createdAt,
+        kind: ver.kind,
+        label: ver.label,
+        createdByName: nameById.get(ver.createdBy) ?? "Someone",
+      })),
+    };
   },
 });
 

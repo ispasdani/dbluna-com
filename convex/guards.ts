@@ -55,6 +55,70 @@ export function requirePro(user: Doc<"users">, plan: Doc<"plans"> | null) {
 
 export type DiagramRole = "owner" | "admin" | "editor" | "viewer";
 
+export async function getDiagramRole(
+  ctx: MutationCtx | QueryCtx,
+  diagramId: Id<"diagrams">,
+  allowedRoles: DiagramRole[]
+) {
+  const user = await getCurrentUserDoc(ctx);
+  if (!user) return null;
+
+  const diagram = await ctx.db.get(diagramId);
+  if (!diagram || diagram.isDeleted) return null;
+
+  if (diagram.ownerId === user._id) {
+    const role: DiagramRole = "owner";
+    if (!allowedRoles.includes(role)) return null;
+    return { user, diagram, role, membership: null };
+  }
+
+  const membership = await ctx.db
+    .query("diagramMembers")
+    .withIndex("by_diagram_and_user", (q) =>
+      q.eq("diagramId", diagramId).eq("userId", user._id)
+    )
+    .unique();
+
+  if (!membership) return null;
+
+  const role = membership.role as DiagramRole;
+  if (!allowedRoles.includes(role)) return null;
+
+  return { user, diagram, role, membership };
+}
+
+export async function getDiagramViewer(
+  ctx: MutationCtx | QueryCtx,
+  diagramId: Id<"diagrams">
+) {
+  return getDiagramRole(ctx, diagramId, ["owner", "admin", "editor", "viewer"]);
+}
+
+export async function getDiagramOwnerOrAdmin(
+  ctx: MutationCtx | QueryCtx,
+  diagramId: Id<"diagrams">
+) {
+  return getDiagramRole(ctx, diagramId, ["owner", "admin"]);
+}
+
+// Non-throwing counterpart to requireProDiagramViewer for reactive Convex
+// queries consumed via useQuery — a thrown error from a query crashes React
+// render rather than letting the UI branch on access/plan state.
+export async function getProDiagramViewer(
+  ctx: MutationCtx | QueryCtx,
+  diagramId: Id<"diagrams">
+) {
+  const result = await getDiagramViewer(ctx, diagramId);
+  if (!result) return { ok: false as const, reason: "unauthorized" as const };
+
+  const plan = result.user.planId ? await ctx.db.get(result.user.planId) : null;
+  if (!isPro(result.user, plan)) {
+    return { ok: false as const, reason: "not-pro" as const };
+  }
+
+  return { ok: true as const, ...result, plan };
+}
+
 export async function requireDiagramRole(
   ctx: MutationCtx | QueryCtx,
   diagramId: Id<"diagrams">,
