@@ -41,8 +41,8 @@ Last updated against `main` (`30cca46`)
   - Split `convex/diagrams.ts` into cascading `deleteDiagram` (removes members/invites/presence) and guarded `disconnectFromCloud` (used by `makeLocalOnly`), and updated `hooks/use-cloud-reconciliation.ts` to clear dangling cloud links when access is revoked so removed collaborators keep their local copy.
   - Added full Collaborators management UI in `InviteDialog` (Admin/Editor/Viewer roles, inline role switcher, remove, leave), clickable online/offline roster in `PresenceAvatars`, and collaborator-count delete confirmation + leave-on-delete in `MyDiagramsDialog`.
 
-- [ ] **Auth race condition on `/d/join` and `/d/cloud/[cloudId]`**
-  - `app/(diagram)/d/join/page.tsx` (`JoinInvitePage`) and `app/(diagram)/d/cloud/[cloudId]/page.tsx` (`CloudDiagramBootstrapPage`) call `convex.mutation`/`convex.query` immediately on mount without waiting for `useConvexAuth()` to finish authenticating. Immediately after a Clerk sign-in redirect, this can fail with a false unauthorized/not-found screen.
+- [x] **Auth race condition on `/d/join` and `/d/cloud/[cloudId]`**
+  - `JoinInvitePage` and `CloudDiagramBootstrapPage` now wait for `useConvexAuth()` before calling `diagramInvites.accept` / `pullCloudDiagram`, retry transient post-signup webhook lag on `/d/join`, avoid React StrictMode cancellation hangs, and provide Try again / Back to diagrams recovery actions.
 
 - [ ] **Client vs. server role/plan gating inconsistencies**
   - `app/(diagram)/d/[id]/page.tsx` (`DiagramPage`) derives `canEditCanvas` solely from the caller's own `isPro`, ignoring their diagram role (`viewer`) and the diagram owner's plan. A Pro user invited as a `viewer` gets editable UI that fails when syncing; conversely, `requireProDiagramEditor` allows Free editors on a Pro owner's diagram, contradicting both `DiagramPage` and the notice in `InviteDialog`.
