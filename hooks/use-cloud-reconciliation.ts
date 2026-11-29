@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "convex/react";
+import { useConvexAuth, useQuery } from "convex/react";
 import { useCanvasStore } from "@/store/useCanvasStore";
 import { useEditorStore } from "@/store/useEditorStore";
 import { useStoreHydration } from "@/hooks/use-store-hydration";
@@ -30,6 +30,7 @@ const INITIAL_LOAD_TIMEOUT_MS = 3000;
  */
 export function useCloudReconciliation(id: string): { ready: boolean } {
   const hasHydrated = useStoreHydration();
+  const { isAuthenticated, isLoading: isAuthLoading } = useConvexAuth();
   const diagram = useCanvasStore((s) => s.diagrams[id]);
   // Common case, computed during render rather than via effect+setState:
   // local-only (or no entry yet) needs no Convex call at all, ready immediately.
@@ -59,7 +60,16 @@ export function useCloudReconciliation(id: string): { ready: boolean } {
   useEffect(() => {
     if (!needsPull || !cloudId) return;
     if (remote === undefined) return; // still loading
-    if (remote === null) return; // no access, or the diagram is gone — nothing to merge
+    if (remote === null) {
+      // Access was revoked (removed by owner, left diagram, or owner deleted
+      // the cloud copy). Only sever the dangling cloud link once Convex auth
+      // is confirmed ready so initial token hydration never strips a valid
+      // link; the user keeps their full local copy as local-only.
+      if (!isAuthLoading && isAuthenticated) {
+        useCanvasStore.getState().clearDiagramCloudLink(id);
+      }
+      return;
+    }
 
     const lastSyncedAt = diagram?.lastSyncedAt ?? 0;
     const localUpdatedAt = diagram?.updatedAt ?? 0;
@@ -88,7 +98,7 @@ export function useCloudReconciliation(id: string): { ready: boolean } {
       });
       useEditorStore.getState().setCameraForDiagram(id, mapped.camera);
     }
-  }, [id, needsPull, cloudId, remote, diagram]);
+  }, [id, needsPull, cloudId, remote, diagram, isAuthLoading, isAuthenticated]);
 
   const ready = !needsPull || remote !== undefined || timedOutId === id;
 
