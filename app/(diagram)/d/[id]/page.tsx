@@ -5,8 +5,9 @@ import { useRef, use, useEffect, useMemo } from "react";
 import { useQuery } from "convex/react";
 import { GripVertical, Loader2 } from "lucide-react";
 import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
 import { useCanvasStore } from "@/store/useCanvasStore";
-import { useDockStore, TABS, type TabId } from "@/store/useDockStore";
+import { useDockStore } from "@/store/useDockStore";
 import { useViewStore } from "@/store/useViewStore";
 import { TopNavbar } from "@/components/diagram-sections/top-navbar/top-navbar";
 import { DockPanel } from "@/components/diagram-general/dock-panel";
@@ -23,24 +24,16 @@ import { NoticeToast } from "@/components/diagram-general/notice-toast";
 import { ConflictBanner } from "@/components/diagram-general/conflict-banner";
 import { OnboardingModal } from "@/components/diagram-general/onboarding-modal";
 import { AiChatLauncher, AiChatSidebar } from "@/components/diagram-general/ai-chat-sidebar";
-import {
-  CapabilitiesProvider,
-  type DiagramCapabilities,
-} from "@/components/diagram-general/capabilities-context";
+import { CapabilitiesProvider } from "@/components/diagram-general/capabilities-context";
 import { useOnboardingStore, ONBOARDING_SEEN_KEY } from "@/store/useOnboardingStore";
 import { EDITING_GATE_ENABLED } from "@/lib/feature-flags";
-import { FREE_MAX_TABLES_PER_DIAGRAM, FREE_MAX_DIAGRAMS } from "@/lib/plan-limits";
+import { resolveDiagramCapabilities } from "@/lib/diagram-capabilities";
 import { dlog, DEBUG, logMount, watchStore } from "@/lib/debug-selection";
 import { DebugProfiler } from "@/lib/debug-profiler";
 
 function clamp(n: number, min: number, max: number) {
   return Math.max(min, Math.min(max, n));
 }
-
-const ALL_TAB_IDS = TABS.map((t) => t.id) as TabId[];
-// Free plan sees only the DBML Code tab. Everything else is hidden, not just
-// disabled — see docs/archive/plans/free-tier-code-only-editing-plan.md Goals.
-const FREE_TAB_IDS: TabId[] = ["code"];
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -50,37 +43,34 @@ export default function DiagramPage({ params }: PageProps) {
   const { id } = use(params);
   const hasHydrated = useStoreHydration();
   const { ready: cloudReady } = useCloudReconciliation(id);
-  useDiagramAutoSave();
-  useCloudAutoSave();
-  usePresence(useCanvasStore((s) => s.diagrams[id]?.cloudId));
+  const diagramStorage = useCanvasStore((s) => s.diagrams[id]?.storage);
+  const cloudId = useCanvasStore((s) => s.diagrams[id]?.cloudId);
+  const isCloudDiagram = Boolean(hasHydrated && diagramStorage === "cloud" && cloudId);
 
-  // While EDITING_GATE_ENABLED is false, the whole plan gate is off and every
-  // signed-in user gets the full (Pro) capability set — same escape hatch the
-  // old `editingReadOnly` computation had. `getCurrentUserPlan` is undefined
-  // until it resolves; treat that (and pre-hydration) as "not Pro" so a Free
-  // user is never briefly shown Pro affordances. See
-  // docs/archive/plans/free-tier-code-only-editing-plan.md §2.
   const planQuery = useQuery(api.users.getCurrentUserPlan);
-  const gateActive = EDITING_GATE_ENABLED;
-  const planResolved = planQuery !== undefined;
-  const isPro = planQuery?.isPro ?? false;
-  const effectivePro = !gateActive || (planResolved && isPro);
-
-  const capabilities = useMemo<DiagramCapabilities>(
-    () => ({
-      isPro: effectivePro,
-      planResolved: !gateActive || planResolved,
-      canEditCanvas: effectivePro,
-      // Both tiers may type in the Code tab and commit parsed DBML.
-      canEditCode: true,
-      tableCap: effectivePro ? null : FREE_MAX_TABLES_PER_DIAGRAM,
-      diagramCap: effectivePro ? null : FREE_MAX_DIAGRAMS,
-      visibleTabs: effectivePro ? ALL_TAB_IDS : FREE_TAB_IDS,
-      canUseAiChat: effectivePro,
-      canUseDocsMode: effectivePro,
-    }),
-    [effectivePro, gateActive, planResolved]
+  const cloudAccess = useQuery(
+    api.diagrams.getAccess,
+    isCloudDiagram && cloudId ? { diagramId: cloudId as Id<"diagrams"> } : "skip"
   );
+
+  const planResolved = planQuery !== undefined;
+  const userIsPro = planQuery?.isPro ?? false;
+
+  const capabilities = useMemo(
+    () =>
+      resolveDiagramCapabilities({
+        gateActive: EDITING_GATE_ENABLED,
+        planResolved,
+        userIsPro,
+        isCloudDiagram,
+        cloudAccess,
+      }),
+    [planResolved, userIsPro, isCloudDiagram, cloudAccess]
+  );
+
+  useDiagramAutoSave();
+  useCloudAutoSave(isCloudDiagram && capabilities.canEditCanvas);
+  usePresence(cloudId);
 
   // Mirror canEditCode into the store's Code-tab kill-switch. CanvasStage
   // separately mirrors `readOnly` (canvas gestures) from its own prop below.
@@ -96,7 +86,7 @@ export default function DiagramPage({ params }: PageProps) {
   // docs/archive/plans/free-tier-code-only-editing-plan.md §8.
   const openOnboarding = useOnboardingStore((s) => s.open);
   useEffect(() => {
-    if (!planResolved) return;
+    if (!capabilities.planResolved) return;
     try {
       if (localStorage.getItem(ONBOARDING_SEEN_KEY)) return;
       localStorage.setItem(ONBOARDING_SEEN_KEY, "1");
@@ -104,7 +94,7 @@ export default function DiagramPage({ params }: PageProps) {
     } catch {
       // localStorage unavailable (private mode / blocked) — skip the auto-show.
     }
-  }, [planResolved, openOnboarding]);
+  }, [capabilities.planResolved, openOnboarding]);
 
   // TEMP diagnostics — see lib/debug-selection.ts.
   useEffect(() => logMount("DiagramPage"), []);

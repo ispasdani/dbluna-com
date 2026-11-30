@@ -11,6 +11,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { useCanvasStore } from "@/store/useCanvasStore";
 import { useEditorStore } from "@/store/useEditorStore";
 import { useCloudSync } from "@/hooks/use-cloud-sync";
+import { useCapabilities } from "@/components/diagram-general/capabilities-context";
 import { cn } from "@/lib/utils";
 import styles from "./small-dialog.module.scss";
 
@@ -49,6 +50,7 @@ function relativeTime(t: number): string {
 export function HistoryDialog({ open, onOpenChange, localId }: HistoryDialogProps) {
   const diagram = useCanvasStore((s) => (localId ? s.diagrams[localId] : undefined));
   const { storage, isBusy: isSyncing, saveToCloud } = useCloudSync(localId ?? "");
+  const { canEditCanvas } = useCapabilities();
 
   // Same fields TopNavbar already reads for currentDiagramData — only the
   // active diagram is ever live-edited in these top-level store fields.
@@ -210,23 +212,25 @@ export function HistoryDialog({ open, onOpenChange, localId }: HistoryDialogProp
           </div>
         ) : (
           <div className={styles.body}>
-            <div className={styles.field}>
-              <span className={styles.label}>Save the current state</span>
-              <div className={styles.inline}>
-                <Input
-                  value={labelInput}
-                  onChange={(e) => setLabelInput(e.target.value)}
-                  placeholder="Before restructuring the orders table"
-                  aria-label="Version name"
-                  className={styles.input}
-                  onKeyDown={(e) => e.key === "Enter" && handleSaveVersion()}
-                />
-                <button type="button" className={styles.primary} onClick={handleSaveVersion} disabled={isSaving}>
-                  {isSaving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-                  Save version
-                </button>
+            {canEditCanvas && (
+              <div className={styles.field}>
+                <span className={styles.label}>Save the current state</span>
+                <div className={styles.inline}>
+                  <Input
+                    value={labelInput}
+                    onChange={(e) => setLabelInput(e.target.value)}
+                    placeholder="Before restructuring the orders table"
+                    aria-label="Version name"
+                    className={styles.input}
+                    onKeyDown={(e) => e.key === "Enter" && handleSaveVersion()}
+                  />
+                  <button type="button" className={styles.primary} onClick={handleSaveVersion} disabled={isSaving}>
+                    {isSaving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+                    Save version
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
 
             {errorMessage && (
               <div className={cn(styles.note, styles.noteError)} role="alert">
@@ -274,40 +278,42 @@ export function HistoryDialog({ open, onOpenChange, localId }: HistoryDialogProp
                               : `${relativeTime(version.createdAt)} · ${version.createdByName}`}
                           </small>
                         </span>
-                        <span className={styles.versionActions}>
-                          {isConfirming ? (
-                            <>
+                        {canEditCanvas && (
+                          <span className={styles.versionActions}>
+                            {isConfirming ? (
+                              <>
+                                <button
+                                  type="button"
+                                  className={cn(styles.secondary, styles.small)}
+                                  onClick={() => setConfirmId(null)}
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  className={cn(styles.primary, styles.small)}
+                                  onClick={() => handleRestore(version._id)}
+                                >
+                                  Restore
+                                </button>
+                              </>
+                            ) : (
                               <button
                                 type="button"
                                 className={cn(styles.secondary, styles.small)}
-                                onClick={() => setConfirmId(null)}
+                                disabled={isRestoring}
+                                onClick={() => setConfirmId(version._id)}
                               >
-                                Cancel
+                                {isRestoring ? (
+                                  <Loader2 className="size-3.5 animate-spin" />
+                                ) : (
+                                  <RotateCcw className="size-3.5" />
+                                )}
+                                {isRestoring ? "Restoring…" : "Restore"}
                               </button>
-                              <button
-                                type="button"
-                                className={cn(styles.primary, styles.small)}
-                                onClick={() => handleRestore(version._id)}
-                              >
-                                Restore
-                              </button>
-                            </>
-                          ) : (
-                            <button
-                              type="button"
-                              className={cn(styles.secondary, styles.small)}
-                              disabled={isRestoring}
-                              onClick={() => setConfirmId(version._id)}
-                            >
-                              {isRestoring ? (
-                                <Loader2 className="size-3.5 animate-spin" />
-                              ) : (
-                                <RotateCcw className="size-3.5" />
-                              )}
-                              {isRestoring ? "Restoring…" : "Restore"}
-                            </button>
-                          )}
-                        </span>
+                            )}
+                          </span>
+                        )}
                       </li>
                     );
                   })}

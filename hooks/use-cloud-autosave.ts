@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useCanvasStore } from "@/store/useCanvasStore";
 import { useEditorStore } from "@/store/useEditorStore";
 import { useUpgradeToastStore } from "@/store/useUpgradeToastStore";
@@ -97,7 +97,7 @@ async function doPush() {
 // once from app/(diagram)/d/[id]/page.tsx alongside the existing, untouched
 // useDiagramAutoSave (which drives local IndexedDB persistence and has
 // nothing to do with Convex — cloud is additive, never a replacement).
-export function useCloudAutoSave() {
+export function useCloudAutoSave(enabled = true) {
   const activeDiagramId = useCanvasStore((s) => s.activeDiagramId);
   const storage = useCanvasStore((s) => (s.activeDiagramId ? s.diagrams[s.activeDiagramId]?.storage : undefined));
   const tables = useCanvasStore((s) => s.tables);
@@ -112,12 +112,31 @@ export function useCloudAutoSave() {
   const isInitialMount = useRef(true);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastPushedSignatureRef = useRef<string | null>(null);
+  const enabledRef = useRef(enabled);
 
-  const armPush = () => {
-    if (conflicted) return;
+  // Never arm or flush cloud saves when the caller cannot edit this cloud
+  // diagram (e.g. viewer role, lapsed owner plan, or access still resolving) —
+  // otherwise even panning/zooming `camera` on a view-only shared diagram
+  // triggers doomed `diagrams.update` mutations.
+  useEffect(() => {
+    enabledRef.current = enabled;
+    if (!enabled) {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      if (useCanvasStore.getState().cloudSyncStatus === "saving") {
+        useCanvasStore.getState().setCloudSyncStatus("idle");
+      }
+    }
+  }, [enabled]);
+
+  const armPush = useCallback(() => {
+    if (!enabledRef.current || conflicted) return;
     if (timerRef.current) clearTimeout(timerRef.current);
     useCanvasStore.getState().setCloudSyncStatus("saving");
     timerRef.current = setTimeout(() => {
+      if (!enabledRef.current || conflicted) return;
       const payload = buildPayload();
       if (!payload) return;
       const signature = JSON.stringify(payload);
@@ -131,11 +150,11 @@ export function useCloudAutoSave() {
       lastPushedSignatureRef.current = signature;
       void doPush();
     }, DEBOUNCE_MS);
-  };
+  }, []);
 
   useEffect(() => {
     const retry = () => {
-      if (conflicted) return; // needs a reload, see clearCloudSyncConflict
+      if (!enabledRef.current || conflicted) return; // needs edit rights and no conflict
       if (timerRef.current) clearTimeout(timerRef.current);
       lastPushedSignatureRef.current = null; // force the push through even if unchanged
       armPush();
@@ -144,7 +163,7 @@ export function useCloudAutoSave() {
     return () => {
       if (retryCurrentPush === retry) retryCurrentPush = null;
     };
-  }, []);
+  }, [armPush]);
 
   useEffect(() => {
     // Skip the first run after mount/diagram-switch so opening a cloud
@@ -153,9 +172,9 @@ export function useCloudAutoSave() {
       isInitialMount.current = false;
       return;
     }
-    if (storage !== "cloud") return;
+    if (storage !== "cloud" || !enabledRef.current) return;
     armPush();
-  }, [tables, notes, areas, relationships, enums, tableGroups, project, camera, storage]);
+  }, [tables, notes, areas, relationships, enums, tableGroups, project, camera, storage, armPush]);
 
   // Reset the "skip first run" flag whenever the active diagram changes, and
   // clear any pending timer from the diagram being left. A conflict is
@@ -170,7 +189,7 @@ export function useCloudAutoSave() {
 
   useEffect(() => {
     const flush = () => {
-      if (!timerRef.current || conflicted) return;
+      if (!timerRef.current || !enabledRef.current || conflicted) return;
       clearTimeout(timerRef.current);
       timerRef.current = null;
       void doPush(); // best-effort, fire-and-forget — can't reliably await inside pagehide
