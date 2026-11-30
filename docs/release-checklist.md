@@ -50,26 +50,25 @@ Last updated against `main` (`30cca46`)
   - Updated `TopNavbar`, `CanvasFloatingToolbar`, `UpgradeToast`, `MyDiagramsDialog`, and `HistoryDialog` with role-aware view-only messaging and per-diagram controls instead of prompting viewers to buy Pro.
 
 - [ ] **Marketing copy & pricing contradictions**
-  - `constants/pricing.tsx` advertises **Export to PDF** (not implemented), **AI credits purchase** (only monthly allowance exists, no top-up purchase flow), and **Workspaces: Unlimited** on Pro.
-  - `components/marketing-sections/pricing.tsx` advertises `"Save 20%"` for `$100` yearly vs `$10` monthly (actually `16.7%` off `$120`) and renders `$100 /seat` without `/year`.
-  - `constants/faq.ts` and `app/(marketing)/terms-of-service/page.tsx` still claim Free is *"view-only"*, contradicting the pricing table on the same page (`5` diagrams, `10` tables, DBML code editor).
+  - [x] Updated `constants/pricing.tsx`, `constants/faq.ts`, and `app/(marketing)/terms-of-service/page.tsx` for the no-login local Free tier (`5` diagrams, `20` tables, full local visual canvas + exports + share links) and removed unimplemented `Export to PDF`, `AI credits purchase`, and `Workspaces` claims.
+  - [ ] `components/marketing-sections/pricing.tsx` still advertises `"Save 20%"` for `$100` yearly vs `$10` monthly (actually `16.7%` off `$120`) and renders `$100 /seat` without `/year`.
 
 - [ ] **React Rules-of-Hooks violation & ESLint failures**
-  - `components/marketing-sections/how-it-works/skeletons.tsx` calls `useTransform` inside `extendedCards.map(...)` (3 `react-hooks/rules-of-hooks` errors).
-  - Overall `npm run lint` reports 117 errors across `app/`, `components/`, `convex/`, `lib/`, and `themeProviders/`.
+  - [x] Fixed `components/marketing-sections/how-it-works/skeletons.tsx` by extracting `ScrollingDeployCard` so `useTransform` is no longer called inside `.map(...)`.
+  - [ ] Remaining repo-wide `npm run lint` warnings/errors across untouched marketing/theme files.
 
 ---
 
 ## 3. Medium-Priority Security, Operational & Hygiene Items
 
-- [ ] **Non-cryptographic tokens**: `generateToken` (`convex/diagramInvites.ts`) and `generatePublicId` (`convex/diagrams.ts`) use `Math.random()` instead of `crypto.randomUUID()` / `crypto.getRandomValues()`.
+- [x] **Non-cryptographic tokens**: Replaced `Math.random()` in `generateToken` (`convex/diagramInvites.ts`) and `generatePublicId` (`convex/diagrams.ts`) with `crypto.randomUUID()`.
 
-- [ ] **Missing HTTP security headers**: `next.config.ts` defines no `headers()` (no CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, or HSTS).
+- [x] **Missing HTTP security headers**: Added `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), microphone=(), geolocation=()` in `next.config.ts`.
 
-- [ ] **Prototype & temporary debug code still shipped**
-  - `app/(desktop)/desktop/page.tsx` is an unused Electron prototype referencing a non-existent `/desktop/explorer` route.
-  - Temporary profiler/debug utilities (`lib/debug-selection.ts`, `lib/debug-profiler.tsx`) remain wired into `DiagramPage` and can be activated by any user via `?debug=1`.
-  - `convex/devBilling.ts` (`internalMutation`s, so not client-reachable, but worth removing or restricting before production deploys).
+- [x] **Prototype & temporary debug code removed**
+  - Removed unused `app/(desktop)/desktop/page.tsx` prototype route.
+  - Deleted `lib/debug-selection.ts` and `lib/debug-profiler.tsx` and disconnected all `?debug=1` profiler/logging hooks across `DiagramPage`, `CanvasStage`, `TableNode`, `TablesPanel`, `TopNavbar`, `TabLauncherBar`, `useCloudReconciliation`, and `useCanvasStore`.
+  - Verified `convex/devBilling.ts` exposes only `internalMutation`/`internalQuery` functions (unreachable from any client).
 
 - [ ] **Metadata, assets, CI & repo hygiene**
   - [x] `README.md` rewritten and old planning docs archived under `docs/archive/` *(Completed in `594e107`)*

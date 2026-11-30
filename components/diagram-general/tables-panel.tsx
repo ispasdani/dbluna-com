@@ -28,8 +28,6 @@ import {
   type SchemaEditPlan,
 } from "@/lib/schema-namespace";
 import { cn } from "@/lib/utils";
-import { logMount } from "@/lib/debug-selection";
-import { countRender } from "@/lib/debug-profiler";
 import { Input } from "@/components/ui/input";
 import { CommittedInput, CommittedTextarea } from "./committed-input";
 import { KeyGlyph, LinkGlyph, TableGlyph, UniqueGlyph } from "./panel-glyphs";
@@ -114,7 +112,6 @@ const ClosedTableCard = memo(function ClosedTableCard({
   onHeaderClick,
   onKey,
 }: ClosedTableCardProps) {
-  countRender("ClosedTableCard"); // TEMP diagnostics
   const bare = splitSchemaName(table.name).table;
 
   return (
@@ -163,9 +160,6 @@ const ClosedTableCard = memo(function ClosedTableCard({
 });
 
 export function TablesPanel() {
-  // TEMP diagnostics — see lib/debug-selection.ts.
-  useEffect(() => logMount("TablesPanel"), []);
-
   const tables = useCanvasStore((s) => s.tables);
   const relationships = useCanvasStore((s) => s.relationships);
   const enums = useCanvasStore((s) => s.enums);
@@ -443,7 +437,6 @@ export function TablesPanel() {
     );
   };
 
-  // TEMP diagnostics: counted via countRender inside.
   const renderColumn = (table: Table, col: Column) => {
     const ref = columnRefs.get(col.id);
     const isOpen = openColumnId === col.id;
@@ -735,7 +728,6 @@ export function TablesPanel() {
   };
 
   const renderTable = (table: Table) => {
-    countRender("renderTable(call)"); // TEMP diagnostics
     const isSelected = selectedTableIds.includes(table.id);
     const isOpen = expandedTableId === table.id && isSingleSelection;
     const bare = splitSchemaName(table.name).table;

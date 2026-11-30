@@ -2,7 +2,6 @@
 
 import { useCanvasStore, type Table, type Column, TABLE_COLORS } from "@/store/useCanvasStore";
 import { Lock, Unlock, MoreVertical, Trash } from "lucide-react";
-import { countRender } from "@/lib/debug-profiler";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -398,8 +397,6 @@ export const TableNode = memo(function TableNode({
   onColumnPointerDown,
   onHoverChange,
 }: TableNodeProps) {
-  countRender("TableNode"); // TEMP diagnostics
-
   // Re-render once when web fonts settle so measurements stop using fallback
   // metrics. After that first flip this is a constant and costs nothing.
   useSyncExternalStore(subscribeFontsReady, getFontsReadySnapshot, getFontsReadyServerSnapshot);
