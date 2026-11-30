@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useQuery } from "convex/react";
+import { useConvexAuth, useQuery } from "convex/react";
 import {
   ArrowRight,
   Check,
@@ -104,6 +104,7 @@ export function MyDiagramsDialog({ open, onOpenChange, readOnly = false }: MyDia
   const deleteDiagram = useCanvasStore((s) => s.deleteDiagram);
 
   const { diagramCap } = useCapabilities();
+  const { isAuthenticated } = useConvexAuth();
 
   // Live canvas fields for the active diagram, so it shows up-to-date in the
   // list even before a diagram switch writes it back into `diagrams`. Selected
@@ -135,14 +136,14 @@ export function MyDiagramsDialog({ open, onOpenChange, readOnly = false }: MyDia
 
   const handleCreateNew = () => {
     if (readOnly) { useUpgradeToastStore.getState().trigger(); return; }
-    if (atDiagramCap) { useUpgradeToastStore.getState().trigger(); return; }
+    if (atDiagramCap) { useUpgradeToastStore.getState().trigger("diagram-cap"); return; }
     setCreateName("");
     setIsCreating(true);
   };
 
   const commitCreate = () => {
     if (!createName.trim()) { setIsCreating(false); return; }
-    if (atDiagramCap) { useUpgradeToastStore.getState().trigger(); setIsCreating(false); return; }
+    if (atDiagramCap) { useUpgradeToastStore.getState().trigger("diagram-cap"); setIsCreating(false); return; }
     const newId = createDiagram(createName.trim());
     setIsCreating(false);
     onOpenChange(false);
@@ -151,9 +152,12 @@ export function MyDiagramsDialog({ open, onOpenChange, readOnly = false }: MyDia
 
   const cancelCreate = () => { setIsCreating(false); setCreateName(""); };
 
-  // Cross-device discovery: cloud diagrams this account owns that this
-  // browser hasn't seen locally yet — see app/(diagram)/d/cloud/[cloudId]/page.tsx.
-  const cloudDiagrams = useQuery(api.diagrams.list);
+  // Cross-device discovery: only query Convex when the dialog is open and the
+  // user is signed in, so anonymous sessions and closed dialogs make 0 calls.
+  const cloudDiagrams = useQuery(
+    api.diagrams.list,
+    open && isAuthenticated ? {} : "skip"
+  );
   const localCloudIds = useMemo(
     () => new Set(Object.values(rawDiagrams).map((d) => d.cloudId).filter((v): v is string => v !== null)),
     [rawDiagrams]
@@ -217,7 +221,7 @@ export function MyDiagramsDialog({ open, onOpenChange, readOnly = false }: MyDia
     shown?.storage === "cloud" && shown.cloudId ? (shown.cloudId as Id<"diagrams">) : null;
   const shownAccess = useQuery(
     api.diagrams.getAccess,
-    open && shownCloudId ? { diagramId: shownCloudId } : "skip"
+    open && isAuthenticated && shownCloudId ? { diagramId: shownCloudId } : "skip"
   );
   const canEditShown =
     !shown || shown.storage !== "cloud"
@@ -261,8 +265,12 @@ export function MyDiagramsDialog({ open, onOpenChange, readOnly = false }: MyDia
 
   const handleDuplicate = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (readOnly || atDiagramCap) {
+    if (readOnly) {
       useUpgradeToastStore.getState().trigger();
+      return;
+    }
+    if (atDiagramCap) {
+      useUpgradeToastStore.getState().trigger("diagram-cap");
       return;
     }
     const copyId = duplicateDiagram(id);
@@ -285,7 +293,7 @@ export function MyDiagramsDialog({ open, onOpenChange, readOnly = false }: MyDia
       : null;
   const deleteTargetMembers = useQuery(
     api.diagramMembers.listMembers,
-    deleteTargetCloudId ? { diagramId: deleteTargetCloudId } : "skip"
+    isAuthenticated && deleteTargetCloudId ? { diagramId: deleteTargetCloudId } : "skip"
   );
   const isDeleteTargetNonOwner = Boolean(
     deleteTargetMembers?.allowed &&
@@ -342,7 +350,7 @@ export function MyDiagramsDialog({ open, onOpenChange, readOnly = false }: MyDia
                 </span>
                 {diagramCount} of {diagramCap} diagrams
                 {atDiagramCap && (
-                  <button type="button" className={styles.link} onClick={() => useUpgradeToastStore.getState().trigger()}>
+                  <button type="button" className={styles.link} onClick={() => useUpgradeToastStore.getState().trigger("diagram-cap")}>
                     Upgrade
                   </button>
                 )}

@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useConvexAuth, useQuery } from "convex/react";
 import { useCanvasStore } from "@/store/useCanvasStore";
 import { useEditorStore } from "@/store/useEditorStore";
 import { useStoreHydration } from "@/hooks/use-store-hydration";
 import { mapCloudDoc } from "@/lib/diagram-persistence";
 import { api } from "@/convex/_generated/api";
-import { dlog, DEBUG } from "@/lib/debug-selection";
 import type { Id } from "@/convex/_generated/dataModel";
 
 const INITIAL_LOAD_TIMEOUT_MS = 3000;
@@ -34,7 +33,7 @@ export function useCloudReconciliation(id: string): { ready: boolean } {
   const diagram = useCanvasStore((s) => s.diagrams[id]);
   // Common case, computed during render rather than via effect+setState:
   // local-only (or no entry yet) needs no Convex call at all, ready immediately.
-  const needsPull = hasHydrated && diagram?.storage === "cloud";
+  const needsPull = hasHydrated && diagram?.storage === "cloud" && isAuthenticated;
   const cloudId = diagram?.cloudId;
 
   const remote = useQuery(
@@ -101,21 +100,6 @@ export function useCloudReconciliation(id: string): { ready: boolean } {
   }, [id, needsPull, cloudId, remote, diagram, isAuthLoading, isAuthenticated]);
 
   const ready = !needsPull || remote !== undefined || timedOutId === id;
-
-  // TEMP diagnostics: `ready` going back to false unmounts the entire editor
-  // into a spinner (see the gate in app/(diagram)/d/[id]/page.tsx), which is
-  // exactly what "everything disappears and comes back" looks like.
-  const prevReady = useRef<boolean | null>(null);
-  useEffect(() => {
-    if (!DEBUG || prevReady.current === ready) return;
-    dlog("gate", `cloudReady ${prevReady.current} -> ${ready}`, {
-      needsPull,
-      cloudId,
-      remoteIsUndefined: remote === undefined,
-      timedOut: timedOutId === id,
-    });
-    prevReady.current = ready;
-  });
 
   return { ready };
 }

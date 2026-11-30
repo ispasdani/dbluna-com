@@ -2,7 +2,7 @@
 "use client";
 
 import { useRef, use, useEffect, useMemo } from "react";
-import { useQuery } from "convex/react";
+import { useConvexAuth, useQuery } from "convex/react";
 import { GripVertical, Loader2 } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -28,8 +28,6 @@ import { CapabilitiesProvider } from "@/components/diagram-general/capabilities-
 import { useOnboardingStore, ONBOARDING_SEEN_KEY } from "@/store/useOnboardingStore";
 import { EDITING_GATE_ENABLED } from "@/lib/feature-flags";
 import { resolveDiagramCapabilities } from "@/lib/diagram-capabilities";
-import { dlog, DEBUG, logMount, watchStore } from "@/lib/debug-selection";
-import { DebugProfiler } from "@/lib/debug-profiler";
 
 function clamp(n: number, min: number, max: number) {
   return Math.max(min, Math.min(max, n));
@@ -43,18 +41,24 @@ export default function DiagramPage({ params }: PageProps) {
   const { id } = use(params);
   const hasHydrated = useStoreHydration();
   const { ready: cloudReady } = useCloudReconciliation(id);
+  const { isAuthenticated, isLoading: isAuthLoading } = useConvexAuth();
   const diagramStorage = useCanvasStore((s) => s.diagrams[id]?.storage);
   const cloudId = useCanvasStore((s) => s.diagrams[id]?.cloudId);
   const isCloudDiagram = Boolean(hasHydrated && diagramStorage === "cloud" && cloudId);
 
-  const planQuery = useQuery(api.users.getCurrentUserPlan);
+  const planQuery = useQuery(
+    api.users.getCurrentUserPlan,
+    isAuthenticated ? {} : "skip"
+  );
   const cloudAccess = useQuery(
     api.diagrams.getAccess,
-    isCloudDiagram && cloudId ? { diagramId: cloudId as Id<"diagrams"> } : "skip"
+    isCloudDiagram && isAuthenticated && cloudId
+      ? { diagramId: cloudId as Id<"diagrams"> }
+      : "skip"
   );
 
-  const planResolved = planQuery !== undefined;
-  const userIsPro = planQuery?.isPro ?? false;
+  const planResolved = !isAuthLoading && (!isAuthenticated || planQuery !== undefined);
+  const userIsPro = isAuthenticated ? (planQuery?.isPro ?? false) : false;
 
   const capabilities = useMemo(
     () =>
@@ -63,22 +67,30 @@ export default function DiagramPage({ params }: PageProps) {
         planResolved,
         userIsPro,
         isCloudDiagram,
+        isAuthenticated,
+        isAuthLoading,
         cloudAccess,
       }),
-    [planResolved, userIsPro, isCloudDiagram, cloudAccess]
+    [planResolved, userIsPro, isCloudDiagram, isAuthenticated, isAuthLoading, cloudAccess]
   );
 
   useDiagramAutoSave();
   useCloudAutoSave(isCloudDiagram && capabilities.canEditCanvas);
   usePresence(cloudId);
 
-  // Mirror canEditCode into the store's Code-tab kill-switch. CanvasStage
+  // Mirror canEditCode and tableCap into the store's runtime guards. CanvasStage
   // separately mirrors `readOnly` (canvas gestures) from its own prop below.
   const setCodeReadOnly = useCanvasStore((s) => s.setCodeReadOnly);
+  const setTableCap = useCanvasStore((s) => s.setTableCap);
   useEffect(() => {
     setCodeReadOnly(!capabilities.canEditCode);
     return () => setCodeReadOnly(false);
   }, [capabilities.canEditCode, setCodeReadOnly]);
+
+  useEffect(() => {
+    setTableCap(capabilities.tableCap);
+    return () => setTableCap(null);
+  }, [capabilities.tableCap, setTableCap]);
 
   // Onboarding modal: auto-show once per browser, after the plan resolves so
   // the right variant (Free vs Pro) renders. The TopNavbar help icon reopens
@@ -95,16 +107,6 @@ export default function DiagramPage({ params }: PageProps) {
       // localStorage unavailable (private mode / blocked) — skip the auto-show.
     }
   }, [capabilities.planResolved, openOnboarding]);
-
-  // TEMP diagnostics — see lib/debug-selection.ts.
-  useEffect(() => logMount("DiagramPage"), []);
-  useEffect(() => {
-    const stops = [
-      watchStore("canvasStore", useCanvasStore),
-      watchStore("dockStore", useDockStore),
-    ];
-    return () => stops.forEach((s) => s());
-  }, []);
 
   // One selector per field, not `useDockStore()` / `useViewStore()`. Subscribing
   // to a whole zustand store means re-rendering on every write to it, including
@@ -143,13 +145,6 @@ export default function DiagramPage({ params }: PageProps) {
     dragRef.current.active = false;
   };
 
-  if (DEBUG && (!hasHydrated || !cloudReady)) {
-    dlog("gate", "DiagramPage rendering the LOADING SPINNER — whole editor is unmounted", {
-      hasHydrated,
-      cloudReady,
-    });
-  }
-
   if (!hasHydrated || !cloudReady) {
     return (
       <div className="h-screen flex items-center justify-center bg-background">
@@ -159,18 +154,15 @@ export default function DiagramPage({ params }: PageProps) {
   }
 
   // Canvas mutation affordances (drag, Add Table/Note/Area, drag-to-connect)
-  // stay gated exactly as before — Free is still `true` here.
+  // stay gated exactly as before.
   const canvasReadOnly = !capabilities.canEditCanvas;
   const showDocs = workspaceMode === "docs" && capabilities.canUseDocsMode;
 
   return (
     <CapabilitiesProvider value={capabilities}>
-      <DebugProfiler id="WHOLE EDITOR">
       <div className="h-screen flex flex-col bg-background overflow-hidden">
-        <DebugProfiler id="TopNavbar+TabLauncherBar">
-          {isTopNavbarVisible && <TopNavbar readOnly={canvasReadOnly} />}
-          <TabLauncherBar />
-        </DebugProfiler>
+        {isTopNavbarVisible && <TopNavbar readOnly={canvasReadOnly} />}
+        <TabLauncherBar />
 
         {/* Work area */}
         <div className="relative min-h-0 flex-1 overflow-hidden w-full flex">
@@ -178,9 +170,7 @@ export default function DiagramPage({ params }: PageProps) {
             <>
               {/* Canvas is ALWAYS full size (fixed) */}
               <div className="absolute inset-0">
-                <DebugProfiler id="CanvasStage">
-                  <CanvasStage diagramId={id} readOnly={canvasReadOnly} />
-                </DebugProfiler>
+                <CanvasStage diagramId={id} readOnly={canvasReadOnly} />
               </div>
 
               {/* Left dock overlays the canvas */}
@@ -190,13 +180,11 @@ export default function DiagramPage({ params }: PageProps) {
                   style={{ width: leftDockWidth }}
                 >
                   <div className="h-full bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/70 border-r">
-                    <DebugProfiler id="DockPanel">
-                      <DockPanel
-                        side="left"
-                        tabs={leftTabs}
-                        activeTab={activeLeftTab}
-                      />
-                    </DebugProfiler>
+                    <DockPanel
+                      side="left"
+                      tabs={leftTabs}
+                      activeTab={activeLeftTab}
+                    />
                   </div>
 
                   {/* Drag handle — straddles the dock's border-r */}
@@ -214,11 +202,11 @@ export default function DiagramPage({ params }: PageProps) {
                 </div>
               )}
 
-              {/* Luna AI: floating canvas button + right-docked sidebar */}
-              {capabilities.canUseAiChat && (
+              {/* Luna AI: discoverable on any editable diagram; composer is Pro-gated */}
+              {capabilities.canEditCanvas && (
                 <>
                   <AiChatLauncher />
-                  <AiChatSidebar readOnly={canvasReadOnly} />
+                  <AiChatSidebar readOnly={!capabilities.canUseAiChat} />
                 </>
               )}
             </>
@@ -231,7 +219,6 @@ export default function DiagramPage({ params }: PageProps) {
         <ConflictBanner />
         <OnboardingModal />
       </div>
-      </DebugProfiler>
     </CapabilitiesProvider>
   );
 }

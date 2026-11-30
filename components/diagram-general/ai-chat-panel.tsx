@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
-import { useQuery } from "convex/react";
+import { useConvexAuth, useQuery } from "convex/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import {
   AlertCircle,
@@ -208,7 +208,11 @@ function AiChatPanelInner({
   // counter and the "out of credits" composer state. The route independently
   // re-checks and spends a credit server-side on every send — this query is
   // UX only, never the enforcement boundary.
-  const plan = useQuery(api.users.getCurrentUserPlan);
+  const { isAuthenticated } = useConvexAuth();
+  const plan = useQuery(
+    api.users.getCurrentUserPlan,
+    !readOnly && isAuthenticated ? {} : "skip"
+  );
   const outOfCredits = !readOnly && plan !== undefined && plan.isPro && plan.credits <= 0;
 
   // Shown as a share of the month's allowance, never as a count. A credit is
@@ -280,7 +284,7 @@ function AiChatPanelInner({
   // docs/archive/plans/ai-chat-credits-and-sync-plan.md, Phase 2: no-op unless this diagram is
   // cloud-synced. Pull/merge happens inside the hook; push fires below once
   // a turn actually completes.
-  const pushMessages = useCloudAiChatSync(diagramId, setMessages);
+  const pushMessages = useCloudAiChatSync(diagramId, setMessages, !readOnly && isAuthenticated);
   const isInitialMount = useRef(true);
   useEffect(() => {
     // Skip the first run after mount so opening the panel doesn't re-push
@@ -307,7 +311,7 @@ function AiChatPanelInner({
 
   const handleSend = () => {
     if (readOnly) {
-      useUpgradeToastStore.getState().trigger();
+      useUpgradeToastStore.getState().trigger("ai-chat");
       return;
     }
     if (outOfCredits) return;
@@ -377,7 +381,7 @@ function AiChatPanelInner({
                     type="button"
                     onClick={() => {
                       if (readOnly) {
-                        useUpgradeToastStore.getState().trigger();
+                        useUpgradeToastStore.getState().trigger("ai-chat");
                         return;
                       }
                       setInput(prompt);
@@ -440,7 +444,7 @@ function AiChatPanelInner({
 
       <div className={styles.composerWrap}>
         {readOnly ? (
-          <button type="button" onClick={() => useUpgradeToastStore.getState().trigger()} className={styles.notice}>
+          <button type="button" onClick={() => useUpgradeToastStore.getState().trigger("ai-chat")} className={styles.notice}>
             <span className={styles.noticeIcon}>
               <Lock className="size-3.5" />
             </span>

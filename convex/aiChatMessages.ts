@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { getProDiagramViewer, requireProDiagramEditor } from "./guards";
+import { getProDiagramViewer, requirePro, requireProDiagramEditor } from "./guards";
 
 // docs/archive/plans/ai-chat-credits-and-sync-plan.md, Phase 2. Append-only by design — reuses
 // guards.ts's existing diagram-role guards verbatim, nothing new needed there.
@@ -30,6 +30,10 @@ export const append = mutation({
   },
   handler: async (ctx, args) => {
     const { user } = await requireProDiagramEditor(ctx, args.diagramId);
+    // AI chat is a personal Pro add-on (matches `list` and `/api/ai-chat`):
+    // require the caller's own Pro plan in addition to diagram edit access.
+    const callerPlan = user.planId ? await ctx.db.get(user.planId) : null;
+    requirePro(user, callerPlan);
 
     // Idempotent on messageId — a retried push after a flaky connection (or
     // a client re-scanning its full message list, see

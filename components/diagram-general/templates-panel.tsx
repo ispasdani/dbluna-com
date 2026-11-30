@@ -6,8 +6,10 @@ import { Check, ChevronDown, ChevronsDownUp, Plus, Search } from "lucide-react";
 import { useCanvasStore, type Relationship, type Table } from "@/store/useCanvasStore";
 import { useEditorStore } from "@/store/useEditorStore";
 import { usePanelStyle } from "@/store/usePanelStyleStore";
+import { useUpgradeToastStore } from "@/store/useUpgradeToastStore";
 import { TEMPLATES, type Template } from "@/constants/templates";
 import { cn } from "@/lib/utils";
+import { useCapabilities } from "./capabilities-context";
 import { TemplateGlyph } from "./panel-glyphs";
 import { SchemaThumb } from "./schema-thumb";
 import styles from "./templates-panel.module.scss";
@@ -58,6 +60,7 @@ function applyTemplate(template: Template): string[] {
 
 export function TemplatesPanel() {
   const setSelectedTableIds = useCanvasStore((s) => s.setSelectedTableIds);
+  const { tableCap } = useCapabilities();
   const { variant } = usePanelStyle("templates");
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -83,6 +86,11 @@ export function TemplatesPanel() {
   );
 
   const add = (template: Template) => {
+    const currentCount = useCanvasStore.getState().tables.length;
+    if (tableCap != null && currentCount + template.tables.length > tableCap) {
+      useUpgradeToastStore.getState().trigger("table-cap");
+      return;
+    }
     const ids = applyTemplate(template);
     // Select what was just added so it's obvious on the canvas.
     setSelectedTableIds(ids);
