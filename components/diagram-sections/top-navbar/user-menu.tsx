@@ -1,7 +1,7 @@
 "use client";
 
 import { SignInButton, SignedIn, SignedOut, UserButton } from "@clerk/nextjs";
-import { useQuery } from "convex/react";
+import { useConvexAuth, useQuery } from "convex/react";
 import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/convex/_generated/api";
@@ -28,9 +28,9 @@ const appearance = {
 };
 
 export function UserMenu() {
-  // The diagram page already subscribes to this query, so it's a free read.
-  // Non-throwing by design — signed-out resolves to { isPro: false }.
-  const plan = useQuery(api.users.getCurrentUserPlan);
+  const { isAuthenticated } = useConvexAuth();
+  // Skip Convex completely for anonymous local visitors so 0 queries run while signed out.
+  const plan = useQuery(api.users.getCurrentUserPlan, isAuthenticated ? {} : "skip");
   const isPro = plan?.isPro ?? false;
 
   return (

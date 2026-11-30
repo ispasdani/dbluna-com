@@ -31,10 +31,11 @@ function toUIMessage(row: { messageId: string; role: StoredRole; parts: unknown 
  */
 export function useCloudAiChatSync(
   diagramId: string,
-  setMessages: (updater: (prev: UIMessage[]) => UIMessage[]) => void
+  setMessages: (updater: (prev: UIMessage[]) => UIMessage[]) => void,
+  enabled = true
 ) {
   const diagram = useCanvasStore((s) => s.diagrams[diagramId]);
-  const cloudId = diagram?.storage === "cloud" ? diagram.cloudId : undefined;
+  const cloudId = enabled && diagram?.storage === "cloud" ? diagram.cloudId : undefined;
 
   const remote = useQuery(
     api.aiChatMessages.list,

@@ -6,13 +6,14 @@ import {
   type ClerkMiddlewareAuth,
 } from "@clerk/nextjs/server";
 
-// ✅ Public routes that don't require sign-in
+// Public routes that don't require sign-in — includes `/d` and `/d/[id]` so
+// visitors can use the local-first editor immediately without an account.
 const isPublicRoute = createRouteMatcher([
   "/",
   "/sign-in(.*)",
   "/sign-up(.*)",
 
-  // ✅ public marketing/docs
+  // Public marketing/docs
   "/userDocs(.*)",
   "/blog(.*)",
   "/about(.*)",
@@ -22,16 +23,23 @@ const isPublicRoute = createRouteMatcher([
   "/terms-of-service(.*)",
   "/cookie-policy(.*)",
 
-  // ✅ SEO files
+  // SEO files
   "/sitemap.xml",
   "/robots.txt",
 
-  // ✅ webhooks / endpoints that must remain public
+  // Webhooks / endpoints that must remain public
   "/clerk(.*)",
 
-  // ✅ read-only share-link viewer — must never require sign-in, that's the
-  // whole point of an anonymous share link (see docs/archive/release-1-0/share-via-url-plan.md)
-  "/d/view(.*)",
+  // Local-first editor & read-only share-link viewer
+  "/d",
+  "/d/(.*)",
+]);
+
+// Cloud-specific `/d/*` routes that still require an authenticated Clerk user
+// (accepting an email invite or pulling a cloud diagram onto a new device).
+const isProtectedDiagramRoute = createRouteMatcher([
+  "/d/join(.*)",
+  "/d/cloud(.*)",
 ]);
 
 const isApiRoute = createRouteMatcher(["/api/(.*)"]);
@@ -52,10 +60,8 @@ export default clerkMiddleware(
       return NextResponse.next();
     }
 
-    // Require sign-in for protected routes
-    // ✅ This includes /d/[id] because it is NOT in isPublicRoute — /d/view is
-    // the one exception, listed above.
-    if (!isPublicRoute(req)) {
+    // Require sign-in for cloud bootstrap/invite routes and any non-public routes.
+    if (isProtectedDiagramRoute(req) || !isPublicRoute(req)) {
       await auth.protect();
     }
 

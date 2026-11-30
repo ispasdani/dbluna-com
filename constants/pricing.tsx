@@ -11,47 +11,38 @@ export enum TierName {
 export const tiers = [
   {
     title: TierName.TIER_1,
-    subtitle: "For solo drafting in code",
+    subtitle: "Instant local editor — no sign-up required",
     monthly: 0,
     yearly: 0,
-    note: `Create up to ${FREE_MAX_DIAGRAMS} diagrams and edit their schema in the DBML code editor. Upgrade for the full visual canvas, imports, and cloud sync.`,
-    ctaText: "Get started",
+    note: `Start designing right away in your browser with up to ${FREE_MAX_DIAGRAMS} local diagrams and ${FREE_MAX_TABLES_PER_DIAGRAM} tables each. Create an account and upgrade for cloud sync, team collaboration, database imports, DBML Docs, and Luna AI.`,
+    ctaText: "Open editor",
     ctaLink: "/d",
     features: [
+      "No account required — saved locally in your browser",
       `Up to ${FREE_MAX_DIAGRAMS} diagrams, ${FREE_MAX_TABLES_PER_DIAGRAM} tables each`,
-      "Edit tables, columns & relationships in the DBML code editor",
-      "View-only visual canvas",
-      "Open no-account share links",
+      "Full visual canvas & two-way DBML code editor",
+      "Sticky notes, areas, schema linter & starter templates",
+      "SQL, DBML, JSON & SVG export",
+      "Read-only share links",
       "Community support",
     ],
   },
   {
     title: TierName.TIER_2,
-    subtitle: "For professionals & teams",
+    subtitle: "For production schemas & teams",
     monthly: 10,
     yearly: 100,
     ctaText: "Get started",
-    // Opens Clerk checkout rather than navigating. `ctaLink` stays as the
-    // fallback for when NEXT_PUBLIC_CLERK_PRO_PLAN_ID isn't configured —
-    // previously this was the only behaviour, and since the link points at
-    // the page it's rendered on, the button did nothing at all.
     ctaCheckout: true,
-    // Only used if checkout can't be resolved. Points at /contact rather than
-    // /pricing: the old self-referential link meant that in the degraded state
-    // the button did nothing at all, which is indistinguishable from broken.
     ctaLink: "/contact",
     features: [
-      "Unlimited diagrams & tables",
-      "Full visual canvas: tables, relationships, notes & areas",
-      "Two-way DBML code editor",
-      "Auto-generated documentation site",
-      "Import from PostgreSQL, SQL Server, CSV & BACPAC",
-      "DBML & JSON export/import",
-      "SVG & SQL export",
-      "No-account share links",
-      "Cloud sync across devices",
-      "Real-time schema validation",
-      "Full template library",
+      "Everything in Free, with unlimited diagrams & tables",
+      "Cloud sync & backup across devices",
+      "Live collaboration for up to 5 members (Admin, Editor, Viewer)",
+      "Automatic & named version history with restore",
+      "Auto-generated DBML Docs site & Reporting Handoff",
+      "Import from PostgreSQL, SQL Server, BACPAC, CSV & SQL",
+      "Luna AI schema assistant (monthly credit allowance)",
       "Priority support",
     ],
     featured: true,
@@ -76,6 +67,14 @@ export const tiers = [
 
 export const pricingTable = [
   {
+    title: "Account required",
+    tiers: [
+      { title: TierName.TIER_1, value: "No (local browser)" },
+      { title: TierName.TIER_2, value: "Yes" },
+      { title: TierName.TIER_3, value: "Yes" },
+    ],
+  },
+  {
     title: "Diagrams",
     tiers: [
       { title: TierName.TIER_1, value: `Up to ${FREE_MAX_DIAGRAMS}` },
@@ -92,23 +91,100 @@ export const pricingTable = [
     ],
   },
   {
-    title: "Workspaces",
+    title: "Visual canvas & two-way DBML editor",
     tiers: [
-      { title: TierName.TIER_1, value: "1" },
-      { title: TierName.TIER_2, value: "Unlimited" },
+      {
+        title: TierName.TIER_1,
+        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
+      },
+      {
+        title: TierName.TIER_2,
+        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
+      },
+      {
+        title: TierName.TIER_3,
+        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
+      },
+    ],
+  },
+  {
+    title: "Areas, sticky notes, linter & templates",
+    tiers: [
+      {
+        title: TierName.TIER_1,
+        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
+      },
+      {
+        title: TierName.TIER_2,
+        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
+      },
+      {
+        title: TierName.TIER_3,
+        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
+      },
+    ],
+  },
+  {
+    title: "SQL, DBML, JSON & SVG export",
+    tiers: [
+      {
+        title: TierName.TIER_1,
+        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
+      },
+      {
+        title: TierName.TIER_2,
+        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
+      },
+      {
+        title: TierName.TIER_3,
+        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
+      },
+    ],
+  },
+  {
+    title: "Read-only share links",
+    tiers: [
+      {
+        title: TierName.TIER_1,
+        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
+      },
+      {
+        title: TierName.TIER_2,
+        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
+      },
+      {
+        title: TierName.TIER_3,
+        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
+      },
+    ],
+  },
+  {
+    title: "Cloud sync & cross-device backup",
+    tiers: [
+      {
+        title: TierName.TIER_1,
+        value: <CloseIcon className="mx-auto size-5 text-gray-600" />,
+      },
+      {
+        title: TierName.TIER_2,
+        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
+      },
+      {
+        title: TierName.TIER_3,
+        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
+      },
+    ],
+  },
+  {
+    title: "Team collaboration & roles",
+    tiers: [
+      { title: TierName.TIER_1, value: "—" },
+      { title: TierName.TIER_2, value: "Up to 5 members" },
       { title: TierName.TIER_3, value: "Unlimited" },
     ],
   },
   {
-    title: "Team members",
-    tiers: [
-      { title: TierName.TIER_1, value: "1" },
-      { title: TierName.TIER_2, value: "Up to 5" },
-      { title: TierName.TIER_3, value: "Unlimited" },
-    ],
-  },
-  {
-    title: "SQL Import/Export",
+    title: "Version history & restore",
     tiers: [
       {
         title: TierName.TIER_1,
@@ -125,7 +201,7 @@ export const pricingTable = [
     ],
   },
   {
-    title: "DBML Import/Export",
+    title: "PostgreSQL, SQL Server, BACPAC & SQL import",
     tiers: [
       {
         title: TierName.TIER_1,
@@ -142,7 +218,7 @@ export const pricingTable = [
     ],
   },
   {
-    title: "Export to SVG",
+    title: "Auto-generated DBML Docs & Reporting Handoff",
     tiers: [
       {
         title: TierName.TIER_1,
@@ -159,207 +235,18 @@ export const pricingTable = [
     ],
   },
   {
-    title: "Export to PDF",
+    title: "Luna AI schema assistant",
     tiers: [
       {
         title: TierName.TIER_1,
         value: <CloseIcon className="mx-auto size-5 text-gray-600" />,
       },
-      {
-        title: TierName.TIER_2,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_3,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
+      { title: TierName.TIER_2, value: "Monthly allowance" },
+      { title: TierName.TIER_3, value: "Custom allowance" },
     ],
   },
   {
-    title: "Private diagrams",
-    tiers: [
-      {
-        title: TierName.TIER_1,
-        value: <CloseIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_2,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_3,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
-    ],
-  },
-  {
-    title: "Areas & sticky notes",
-    tiers: [
-      {
-        title: TierName.TIER_1,
-        value: <CloseIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_2,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_3,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
-    ],
-  },
-  {
-    title: "Table grouping & colors",
-    tiers: [
-      {
-        title: TierName.TIER_1,
-        value: <CloseIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_2,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_3,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
-    ],
-  },
-  {
-    title: "Version history",
-    tiers: [
-      {
-        title: TierName.TIER_1,
-        value: <CloseIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_2,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_3,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
-    ],
-  },
-  {
-    title: "Schema validation",
-    tiers: [
-      { title: TierName.TIER_1, value: "—" },
-      { title: TierName.TIER_2, value: "Advanced" },
-      { title: TierName.TIER_3, value: "Advanced" },
-    ],
-  },
-  {
-    title: "Templates",
-    tiers: [
-      { title: TierName.TIER_1, value: "—" },
-      { title: TierName.TIER_2, value: "Full library" },
-      { title: TierName.TIER_3, value: "Full library + Custom" },
-    ],
-  },
-  {
-    title: "Code editor",
-    tiers: [
-      {
-        title: TierName.TIER_1,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_2,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_3,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
-    ],
-  },
-  {
-    title: "Minimap navigation",
-    tiers: [
-      {
-        title: TierName.TIER_1,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_2,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_3,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
-    ],
-  },
-  {
-    title: "AI credits purchase",
-    tiers: [
-      {
-        title: TierName.TIER_1,
-        value: <CloseIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_2,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      { title: TierName.TIER_3, value: "Volume discount" },
-    ],
-  },
-  {
-    title: "Role-based access",
-    tiers: [
-      {
-        title: TierName.TIER_1,
-        value: <CloseIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_2,
-        value: <CloseIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_3,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
-    ],
-  },
-  {
-    title: "SSO",
-    tiers: [
-      {
-        title: TierName.TIER_1,
-        value: <CloseIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_2,
-        value: <CloseIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_3,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
-    ],
-  },
-  {
-    title: "API access",
-    tiers: [
-      {
-        title: TierName.TIER_1,
-        value: <CloseIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_2,
-        value: <CloseIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_3,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
-    ],
-  },
-  {
-    title: "Audit logs",
+    title: "SSO, API access & audit logs",
     tiers: [
       {
         title: TierName.TIER_1,

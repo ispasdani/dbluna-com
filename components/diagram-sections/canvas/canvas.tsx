@@ -51,8 +51,6 @@ import {
 import { buildGrouping } from "@/lib/table-grouping";
 import { revealTablesOnCanvas } from "@/components/diagram-general/use-diagram-issues";
 import { getActiveGrouping } from "@/components/diagram-general/use-grouping";
-import { dlog, mark, logMount } from "@/lib/debug-selection";
-import { countRender } from "@/lib/debug-profiler";
 import type { Relationship, Table } from "@/store/useCanvasStore";
 
 // Resting colour for "quiet" lines — mixed against the canvas so it stays opaque.
@@ -247,7 +245,6 @@ const RelationshipLayer = React.memo(function RelationshipLayer({
   setSelectedRelationshipId,
   openTab,
 }: RelationshipLayerProps) {
-  countRender("RelationshipLayer body"); // TEMP diagnostics
   return (
     <>
             {routedRelationships.map(({ rel, source, target, start, end, path }) => {
@@ -257,10 +254,8 @@ const RelationshipLayer = React.memo(function RelationshipLayer({
               const maxY = Math.max(start.y, end.y);
 
               if (maxX < vLeft || minX > vRight || maxY < vTop || minY > vBottom) {
-                countRender("relationship CULLED"); // TEMP diagnostics
                 return null;
               }
-              countRender("relationship DRAWN"); // TEMP diagnostics
 
               const { d } = path;
               const isSelected = selectedRelationshipId === rel.id;
@@ -358,10 +353,6 @@ const RelationshipLayer = React.memo(function RelationshipLayer({
   );
 });
 export function CanvasStage({ diagramId, readOnly = false }: CanvasStageProps) {
-  // TEMP diagnostics — see lib/debug-selection.ts.
-  useEffect(() => logMount("CanvasStage"), []);
-  countRender("CanvasStage body");
-
   const rootRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<SVGGElement>(null);
   const backgroundRef = useRef<HTMLDivElement>(null);
@@ -1007,14 +998,6 @@ export function CanvasStage({ diagramId, readOnly = false }: CanvasStageProps) {
 
     e.stopPropagation();
     e.preventDefault();
-
-    // TEMP diagnostics — resets the debug clock so each click reads from 0ms.
-    mark(`click table ${tableId}`);
-    dlog("click", "onTablePointerDown", {
-      tablesOnScreen: rootRef.current?.querySelectorAll("[data-table-card]").length,
-      totalTables: tables.length,
-      totalRelationships: relationships.length,
-    });
 
     const table = tables.find(t => t.id === tableId);
     if (!table) return;
@@ -2044,8 +2027,6 @@ export function CanvasStage({ diagramId, readOnly = false }: CanvasStageProps) {
                 adjustedX + geo.width < vLeft ||
                 adjustedY + tableHeight(geo, table.columns.length) < vTop
               ) return null;
-
-              countRender("table DRAWN"); // TEMP diagnostics
 
               return (
               <g

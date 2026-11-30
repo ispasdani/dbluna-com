@@ -10,7 +10,7 @@ import {
 } from "./guards";
 import { insertVersion, maybeAutoSnapshot } from "./diagramVersions";
 
-const generatePublicId = () => Math.random().toString(36).substring(2, 10);
+const generatePublicId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 16);
 
 export const create = mutation({
   args: {

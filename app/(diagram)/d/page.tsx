@@ -6,13 +6,11 @@ import { Loader2 } from "lucide-react";
 import { useCanvasStore } from "@/store/useCanvasStore";
 import { useStoreHydration } from "@/hooks/use-store-hydration";
 
-// Invisible entry point: /d has no UI of its own. It lands a signed-in user
-// straight inside a diagram — the one they last opened on this browser, else
-// their most recently updated one, else a freshly created one (brand-new
-// sign-up). This is what Clerk's post-sign-up redirect and every marketing
-// CTA ("Open editor" / "Try it now") point at.
-// Sign-in is enforced by proxy.ts's "everything under /d/* except /d/view"
-// rule. See docs/archive/plans/free-tier-code-only-editing-plan.md §5.
+// Invisible entry point: /d has no UI of its own. It lands any visitor (with or
+// without an account) straight inside a local diagram — the one they last
+// opened on this browser, else their most recently updated one, else a freshly
+// created one. Clerk's post-sign-up/checkout redirects and marketing CTAs
+// ("Open editor" / "Get started") all point here.
 
 // How long to let router.replace() commit before giving up on it. A soft
 // navigation to /d/[id] normally commits in well under this; the fallback

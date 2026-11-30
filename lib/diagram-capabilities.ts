@@ -2,7 +2,8 @@ import { TABS, type TabId } from "@/store/useDockStore";
 import { FREE_MAX_DIAGRAMS, FREE_MAX_TABLES_PER_DIAGRAM } from "./plan-limits";
 
 export const ALL_TAB_IDS = TABS.map((t) => t.id) as TabId[];
-// Free plan (and view-only cloud modes) see only the DBML Code tab in the dock.
+// View-only cloud modes (e.g. viewer role, lapsed owner, or signed-out cloud
+// snapshot) expose only the read-only Code tab in the dock.
 export const FREE_TAB_IDS: TabId[] = ["code"];
 
 export type CloudDiagramRole = "owner" | "admin" | "editor" | "viewer";
@@ -10,7 +11,7 @@ export type CloudDiagramRole = "owner" | "admin" | "editor" | "viewer";
 export type ReadOnlyReason =
   | "viewer-role"
   | "owner-plan-lapsed"
-  | "free-plan"
+  | "sign-in-required"
   | "loading";
 
 export interface CloudDiagramAccess {
@@ -19,7 +20,7 @@ export interface CloudDiagramAccess {
 }
 
 export interface DiagramCapabilities {
-  /** Whether the signed-in user personally has an active Pro plan (or the plan gate is off). */
+  /** Whether the user personally has an active Pro plan (or the plan gate is off). */
   isPro: boolean;
   /** False while user plan (or cloud diagram access, for cloud diagrams) is still in-flight. */
   planResolved: boolean;
@@ -39,7 +40,7 @@ export interface DiagramCapabilities {
   visibleTabs: TabId[];
   /** Luna AI sidebar + floating button (requires personal Pro credits AND diagram edit access). */
   canUseAiChat: boolean;
-  /** DBML Docs workspace mode. */
+  /** DBML Docs workspace mode (Pro only, or Pro-entitled cloud diagrams). */
   canUseDocsMode: boolean;
 }
 
@@ -48,6 +49,8 @@ export interface ResolveCapabilitiesInput {
   planResolved: boolean;
   userIsPro: boolean;
   isCloudDiagram: boolean;
+  isAuthenticated?: boolean;
+  isAuthLoading?: boolean;
   cloudAccess?: CloudDiagramAccess | null;
 }
 
@@ -58,15 +61,24 @@ export function canRoleEditDiagram(
 }
 
 /**
- * Resolves editor capabilities for `/d/[id]` so client UI affordances match
- * Convex's `requireProDiagramEditor` (which checks the caller's diagram role
- * AND the diagram owner's Pro plan) as well as personal account limits.
+ * Resolves editor capabilities for `/d/[id]`:
+ * - Local diagrams (`!isCloudDiagram`): both anonymous visitors and signed-in
+ *   Free accounts get the full visual canvas, two-way Code editor, all side
+ *   panels, local exports, and URL share links, capped at `FREE_MAX_DIAGRAMS`
+ *   (5) and `FREE_MAX_TABLES_PER_DIAGRAM` (20). Pro unlocks unlimited
+ *   diagrams/tables, Cloud Sync, Collaboration, Version History, DBML Docs,
+ *   Schema Import, and Luna AI.
+ * - Cloud diagrams (`isCloudDiagram`): matches `requireProDiagramEditor`
+ *   (caller's diagram role + diagram owner's Pro plan), and cleanly locks a
+ *   cached cloud diagram if the browser signs out (`sign-in-required`).
  */
 export function resolveDiagramCapabilities({
   gateActive,
   planResolved,
   userIsPro,
   isCloudDiagram,
+  isAuthenticated = true,
+  isAuthLoading = false,
   cloudAccess,
 }: ResolveCapabilitiesInput): DiagramCapabilities {
   const effectiveUserIsPro = !gateActive || (planResolved && userIsPro);
@@ -74,30 +86,42 @@ export function resolveDiagramCapabilities({
   const diagramCap = effectiveUserIsPro ? null : FREE_MAX_DIAGRAMS;
 
   if (!isCloudDiagram) {
-    const canEditCanvas = effectiveUserIsPro;
     return {
       isPro: effectiveUserIsPro,
       planResolved: userPlanReady,
       diagramRole: null,
-      readOnlyReason: canEditCanvas
-        ? null
-        : userPlanReady
-          ? "free-plan"
-          : "loading",
-      canEditCanvas,
-      // Both Free and Pro may edit their own local diagrams via the Code tab.
+      readOnlyReason: null,
+      canEditCanvas: true,
       canEditCode: true,
       tableCap: effectiveUserIsPro ? null : FREE_MAX_TABLES_PER_DIAGRAM,
       diagramCap,
-      visibleTabs: canEditCanvas ? ALL_TAB_IDS : FREE_TAB_IDS,
-      canUseAiChat: effectiveUserIsPro && canEditCanvas,
+      visibleTabs: ALL_TAB_IDS,
+      canUseAiChat: effectiveUserIsPro,
       canUseDocsMode: effectiveUserIsPro,
+    };
+  }
+
+  // Signed out while viewing a locally cached cloud diagram: keep it locked
+  // rather than letting unauthenticated edits drift from the cloud copy.
+  if (!isAuthLoading && !isAuthenticated) {
+    return {
+      isPro: false,
+      planResolved: true,
+      diagramRole: null,
+      readOnlyReason: "sign-in-required",
+      canEditCanvas: false,
+      canEditCode: false,
+      tableCap: null,
+      diagramCap: FREE_MAX_DIAGRAMS,
+      visibleTabs: FREE_TAB_IDS,
+      canUseAiChat: false,
+      canUseDocsMode: false,
     };
   }
 
   // Cloud diagram: keep both canvas and code locked until membership + owner
   // entitlement resolve (or while a revoked link is being cleared to local).
-  if (!cloudAccess) {
+  if (isAuthLoading || !cloudAccess) {
     return {
       isPro: effectiveUserIsPro,
       planResolved: false,

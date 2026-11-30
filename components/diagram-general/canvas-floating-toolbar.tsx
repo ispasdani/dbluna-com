@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from "react";
 import Link from "next/link";
+import { SignInButton } from "@clerk/nextjs";
 import { Eye, Moon, Square, StickyNote, Sun, Table } from "lucide-react";
 import { useCanvasStore } from "@/store/useCanvasStore";
 import { usePlatformPalette } from "@/themeProviders/platformPaletteProvider";
@@ -53,9 +54,14 @@ export function CanvasFloatingToolbar({ readOnly = false }: CanvasFloatingToolba
         <span className={styles.viewOnly}>
           <Eye className="size-3.5" />
           <b>View-only</b>
-          {readOnlyReason === "free-plan" && (
+          {readOnlyReason === "sign-in-required" && (
             <>
-              on Free ·<Link href="/pricing">Upgrade to edit</Link>
+              · Cloud diagram ·
+              <SignInButton mode="modal">
+                <button type="button" className="underline cursor-pointer">
+                  Sign in to edit
+                </button>
+              </SignInButton>
             </>
           )}
           {readOnlyReason === "viewer-role" && <>· Viewer access</>}

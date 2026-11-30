@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { useAuth } from "@clerk/nextjs";
 import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import {
@@ -14,10 +16,12 @@ import {
   LogOut,
   Pencil,
   Shield,
+  Sparkles,
   UserMinus,
   UserPlus,
   X,
 } from "lucide-react";
+import { useCapabilities } from "@/components/diagram-general/capabilities-context";
 import {
   Dialog,
   DialogContent,
@@ -75,6 +79,8 @@ function displayName(firstName: string, lastName?: string, email?: string) {
 export function InviteDialog({ open, onOpenChange, localId }: InviteDialogProps) {
   const diagram = useCanvasStore((s) => (localId ? s.diagrams[localId] : undefined));
   const { storage, isBusy: isSyncing, saveToCloud } = useCloudSync(localId ?? "");
+  const { isPro } = useCapabilities();
+  const { isSignedIn } = useAuth();
 
   const [invitedEmail, setInvitedEmail] = useState("");
   const [role, setRole] = useState<AssignableRole>("editor");
@@ -261,21 +267,39 @@ export function InviteDialog({ open, onOpenChange, localId }: InviteDialogProps)
             <div className={styles.body}>
               <div className={styles.gate}>
                 <span className={styles.gateIcon}>
-                  <Cloud className="size-5" />
+                  {isPro ? <Cloud className="size-5" /> : <Sparkles className="size-5" />}
                 </span>
-                <span className={styles.gateTitle}>Sync to the cloud first</span>
+                <span className={styles.gateTitle}>
+                  {isPro ? "Sync to the cloud first" : "Team collaboration is on Pro"}
+                </span>
                 <p>
-                  Inviting someone syncs <b>{diagram.name}</b> to the cloud so they can open it. If you invite no one,
-                  you can keep it on this device only.
+                  {isPro ? (
+                    <>
+                      Inviting someone syncs <b>{diagram.name}</b> to the cloud so they can open it. If you invite no
+                      one, you can keep it on this device only.
+                    </>
+                  ) : (
+                    <>
+                      Sync <b>{diagram.name}</b> to the cloud and invite up to 5 teammates as admins, editors, or
+                      viewers with live presence and real-time updates.
+                    </>
+                  )}
                 </p>
               </div>
             </div>
             <div className={styles.foot}>
               <span className={styles.spacer} />
-              <button type="button" className={styles.primary} onClick={handleSyncToCloud} disabled={isSyncing}>
-                {isSyncing ? <Loader2 className="size-4 animate-spin" /> : <Cloud className="size-4" />}
-                Sync to cloud and continue
-              </button>
+              {isPro ? (
+                <button type="button" className={styles.primary} onClick={handleSyncToCloud} disabled={isSyncing}>
+                  {isSyncing ? <Loader2 className="size-4 animate-spin" /> : <Cloud className="size-4" />}
+                  Sync to cloud and continue
+                </button>
+              ) : (
+                <Link href="/pricing" className={styles.primary} onClick={() => onOpenChange(false)}>
+                  <Sparkles className="size-4" />
+                  {isSignedIn ? "Upgrade to Pro" : "Sign in & upgrade to Pro"}
+                </Link>
+              )}
             </div>
           </>
         ) : (

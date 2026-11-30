@@ -1,14 +1,33 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+import { useConvexAuth, useQuery } from "convex/react";
 import { Loader2, FileWarning, Copy } from "lucide-react";
+import { api } from "@/convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { CanvasStage } from "@/components/diagram-sections/canvas/canvas";
-import { useCanvasStore, type DiagramData } from "@/store/useCanvasStore";
+import { UpgradeToast } from "@/components/diagram-general/upgrade-toast";
+import { useCanvasStore } from "@/store/useCanvasStore";
+import { useUpgradeToastStore } from "@/store/useUpgradeToastStore";
 import { useStoreHydration } from "@/hooks/use-store-hydration";
+import { EDITING_GATE_ENABLED } from "@/lib/feature-flags";
+import { FREE_MAX_DIAGRAMS } from "@/lib/plan-limits";
 import { decodeDiagramFromShare } from "@/lib/share-link";
 import DbLuna from "@/components/uiJsxAssets/dbluna-logo";
+
+function subscribeToHash(callback: () => void) {
+  window.addEventListener("hashchange", callback);
+  return () => window.removeEventListener("hashchange", callback);
+}
+
+function getHashFragment(): string | undefined {
+  return window.location.hash.slice(1);
+}
+
+function getServerHashFragment(): undefined {
+  return undefined;
+}
 
 // Anonymous, read-only share-link viewer. Never touches the visitor's own
 // diagrams: the decoded data is staged under a throwaway id (cleaned up on
@@ -19,18 +38,23 @@ export default function ShareViewPage() {
   const router = useRouter();
   const hasHydrated = useStoreHydration();
   const importDiagram = useCanvasStore((s) => s.importDiagram);
+  const { isAuthenticated } = useConvexAuth();
+  const planQuery = useQuery(
+    api.users.getCurrentUserPlan,
+    isAuthenticated ? {} : "skip",
+  );
 
   const [ephemeralId] = useState<string>(() => crypto.randomUUID());
-  const [decodedData, setDecodedData] = useState<
-    DiagramData | null | undefined
-  >(undefined);
-  const [isStaged, setIsStaged] = useState(false);
-
-  // Decode once on mount — location.hash only exists client-side.
-  useEffect(() => {
-    const fragment = window.location.hash.slice(1);
-    setDecodedData(decodeDiagramFromShare(fragment));
-  }, []);
+  const fragment = useSyncExternalStore(
+    subscribeToHash,
+    getHashFragment,
+    getServerHashFragment,
+  );
+  const decodedData = useMemo(
+    () => (fragment === undefined ? undefined : decodeDiagramFromShare(fragment)),
+    [fragment],
+  );
+  const isStaged = useCanvasStore((s) => Boolean(s.diagrams[ephemeralId]));
 
   // Stage the decoded diagram under the ephemeral id once hydration is done
   // and decoding has succeeded. Must commit before CanvasStage first mounts
@@ -39,7 +63,6 @@ export default function ShareViewPage() {
   useEffect(() => {
     if (!hasHydrated || !decodedData || isStaged) return;
     importDiagram(ephemeralId, decodedData);
-    setIsStaged(true);
   }, [hasHydrated, decodedData, isStaged, importDiagram, ephemeralId]);
 
   // Best-effort cleanup so a viewed link never lingers in the visitor's own
@@ -55,6 +78,14 @@ export default function ShareViewPage() {
 
   const handleOpenAsCopy = () => {
     if (!decodedData) return;
+    const existingDiagrams = Object.keys(useCanvasStore.getState().diagrams).filter(
+      (key) => key !== ephemeralId,
+    );
+    const isPro = !EDITING_GATE_ENABLED || Boolean(planQuery?.isPro);
+    if (!isPro && existingDiagrams.length >= FREE_MAX_DIAGRAMS) {
+      useUpgradeToastStore.getState().trigger("diagram-cap");
+      return;
+    }
     const newId = crypto.randomUUID();
     importDiagram(newId, decodedData);
     router.push(`/d/${newId}`);
@@ -110,6 +141,7 @@ export default function ShareViewPage() {
           <CanvasStage diagramId={ephemeralId} readOnly />
         </div>
       </div>
+      <UpgradeToast />
     </div>
   );
 }

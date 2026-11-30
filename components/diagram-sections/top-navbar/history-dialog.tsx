@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { useAuth } from "@clerk/nextjs";
 import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
-import { AlertCircle, Cloud, History, Loader2, RotateCcw, Save } from "lucide-react";
+import { AlertCircle, Cloud, History, Loader2, RotateCcw, Save, Sparkles } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { api } from "@/convex/_generated/api";
@@ -50,7 +52,8 @@ function relativeTime(t: number): string {
 export function HistoryDialog({ open, onOpenChange, localId }: HistoryDialogProps) {
   const diagram = useCanvasStore((s) => (localId ? s.diagrams[localId] : undefined));
   const { storage, isBusy: isSyncing, saveToCloud } = useCloudSync(localId ?? "");
-  const { canEditCanvas } = useCapabilities();
+  const { isPro, canEditCanvas } = useCapabilities();
+  const { isSignedIn } = useAuth();
 
   // Same fields TopNavbar already reads for currentDiagramData — only the
   // active diagram is ever live-edited in these top-level store fields.
@@ -186,21 +189,39 @@ export function HistoryDialog({ open, onOpenChange, localId }: HistoryDialogProp
             <div className={styles.body}>
               <div className={styles.gate}>
                 <span className={styles.gateIcon}>
-                  <Cloud className="size-5" />
+                  {isPro ? <Cloud className="size-5" /> : <Sparkles className="size-5" />}
                 </span>
-                <span className={styles.gateTitle}>Sync to the cloud first</span>
+                <span className={styles.gateTitle}>
+                  {isPro ? "Sync to the cloud first" : "Version history is on Pro"}
+                </span>
                 <p>
-                  Version history needs <b>{diagram.name}</b> to be synced to the cloud. If you skip this, you can keep
-                  it on this device only.
+                  {isPro ? (
+                    <>
+                      Version history needs <b>{diagram.name}</b> to be synced to the cloud. If you skip this, you can
+                      keep it on this device only.
+                    </>
+                  ) : (
+                    <>
+                      Sync <b>{diagram.name}</b> to the cloud for automatic snapshots, named manual checkpoints, and
+                      non-destructive restore.
+                    </>
+                  )}
                 </p>
               </div>
             </div>
             <div className={styles.foot}>
               <span className={styles.spacer} />
-              <button type="button" className={styles.primary} onClick={handleSyncToCloud} disabled={isSyncing}>
-                {isSyncing ? <Loader2 className="size-4 animate-spin" /> : <Cloud className="size-4" />}
-                Sync to cloud and continue
-              </button>
+              {isPro ? (
+                <button type="button" className={styles.primary} onClick={handleSyncToCloud} disabled={isSyncing}>
+                  {isSyncing ? <Loader2 className="size-4 animate-spin" /> : <Cloud className="size-4" />}
+                  Sync to cloud and continue
+                </button>
+              ) : (
+                <Link href="/pricing" className={styles.primary} onClick={() => onOpenChange(false)}>
+                  <Sparkles className="size-4" />
+                  {isSignedIn ? "Upgrade to Pro" : "Sign in & upgrade to Pro"}
+                </Link>
+              )}
             </div>
           </>
         ) : accessDeniedMessage ? (

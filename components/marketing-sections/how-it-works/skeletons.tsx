@@ -9,24 +9,109 @@ import { LeftSVG } from "@/components/uiJsxAssets/left-svg";
 import { LogoSVG } from "@/components/uiJsxAssets/logo";
 import { OpenAILogo } from "@/components/uiJsxAssets/open-ai-icon";
 import { RightSVG } from "@/components/uiJsxAssets/right-svg";
-import { motion, useMotionValue, useTransform } from "motion/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  motion,
+  useMotionValue,
+  useTransform,
+  type MotionValue,
+} from "motion/react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+
+const subscribeNoop = () => () => {};
+const getClientMounted = () => true;
+const getServerMounted = () => false;
+
+interface DeployCardData {
+  title: string;
+  subtitle: string;
+  branch: string;
+  variant?: "default" | "success" | "warning" | "danger";
+}
+
+function ScrollingDeployCard({
+  card,
+  index,
+  y,
+  offset,
+  itemHeight,
+}: {
+  card: DeployCardData;
+  index: number;
+  y: MotionValue<number>;
+  offset: number;
+  itemHeight: number;
+}) {
+  const scale = useTransform(
+    y,
+    [
+      offset + (index - 2) * -itemHeight,
+      offset + (index - 1) * -itemHeight,
+      offset + index * -itemHeight,
+      offset + (index + 1) * -itemHeight,
+      offset + (index + 2) * -itemHeight,
+    ],
+    [0.85, 0.95, 1.1, 0.95, 0.85],
+  );
+
+  const background = useTransform(
+    y,
+    [
+      offset + (index - 1) * -itemHeight,
+      offset + index * -itemHeight,
+      offset + (index + 1) * -itemHeight,
+    ],
+    ["#FFFFFF", "#f17463", "#FFFFFF"],
+  );
+
+  const borderColor = useTransform(
+    y,
+    [
+      offset + (index - 1) * -itemHeight,
+      offset + index * -itemHeight,
+      offset + (index + 1) * -itemHeight,
+    ],
+    ["#FFFFFF", "#f17463", "#FFFFFF"],
+  );
+
+  return (
+    <motion.div
+      className="mx-auto mt-4 w-full max-w-sm shrink-0 rounded-2xl shadow-xl"
+      style={{
+        scale,
+        background,
+        borderColor,
+      }}
+    >
+      <DeployCard
+        variant={card.variant}
+        title={card.title}
+        subtitle={card.subtitle}
+        branch={card.branch}
+      />
+    </motion.div>
+  );
+}
 
 export const ConnectYourTooklsSkeleton = () => {
   const text = `Write the first and second rule of it using Claude and ChatGPT.`;
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    subscribeNoop,
+    getClientMounted,
+    getServerMounted,
+  );
 
-  // Generate random widths once on mount using useState instead of useMemo
+  // Generate random widths once on mount using useState initializer
   const [randomWidths] = useState(() => ({
     rightBar: Math.random() * 100,
     leftBars: Array.from({ length: 3 }, () => 20 + Math.random() * 20),
-    // Add target widths for the left bars animation
     leftBarsTarget: Array.from({ length: 3 }, () => 70 + Math.random() * 30),
   }));
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   if (!mounted) return null;
 
@@ -160,7 +245,7 @@ export const ConnectYourTooklsSkeleton = () => {
                 width: `${initialWidth}%`,
               }}
               animate={{
-                width: `${randomWidths.leftBarsTarget[index]}%`, // ✅ Use pre-generated value
+                width: `${randomWidths.leftBarsTarget[index]}%`,
               }}
               transition={{
                 duration: 4,
@@ -182,15 +267,14 @@ export const DeployAndScaleSkeleton = () => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerHeight, setContainerHeight] = useState(0);
 
-  // Define deploy cards data for reusability
-  const deployCards = useMemo(
+  const deployCards = useMemo<DeployCardData[]>(
     () => [
       { title: "deploy-dev-eu-324", subtitle: "2h ago", branch: "master" },
       {
         title: "deploy-prod-eu-128",
         subtitle: "10m ago",
         branch: "main",
-        variant: "success" as const,
+        variant: "success",
       },
       {
         title: "deploy-dev-us-445",
@@ -201,55 +285,55 @@ export const DeployAndScaleSkeleton = () => {
         title: "deploy-prod-ap-223",
         subtitle: "1h ago",
         branch: "main",
-        variant: "success" as const,
+        variant: "success",
       },
       {
         title: "deploy-dev-eu-891",
         subtitle: "2h ago",
         branch: "fix/cache",
-        variant: "warning" as const,
+        variant: "warning",
       },
       {
         title: "deploy-prod-us-337",
         subtitle: "3h ago",
         branch: "main",
-        variant: "success" as const,
+        variant: "success",
       },
       {
         title: "deploy-dev-ap-556",
         subtitle: "4h ago",
         branch: "feat/api",
-        variant: "danger" as const,
+        variant: "danger",
       },
       {
         title: "deploy-dev-eu-672",
         subtitle: "5h ago",
         branch: "feat/search",
-        variant: "default" as const,
+        variant: "default",
       },
       {
         title: "deploy-prod-ap-445",
         subtitle: "6h ago",
         branch: "main",
-        variant: "success" as const,
+        variant: "success",
       },
       {
         title: "deploy-dev-us-891",
         subtitle: "7h ago",
         branch: "fix/perf",
-        variant: "warning" as const,
+        variant: "warning",
       },
       {
         title: "deploy-prod-eu-223",
         subtitle: "8h ago",
         branch: "main",
-        variant: "success" as const,
+        variant: "success",
       },
       {
         title: "deploy-dev-ap-337",
         subtitle: "9h ago",
         branch: "feat/analytics",
-        variant: "default" as const,
+        variant: "default",
       },
     ],
     [],
@@ -317,58 +401,16 @@ export const DeployAndScaleSkeleton = () => {
         className="absolute left-1/2 flex w-full -translate-x-1/2 flex-col items-center"
         style={{ y }}
       >
-        {extendedCards.map((card, index) => {
-          const scale = useTransform(
-            y,
-            [
-              offset + (index - 2) * -itemHeight,
-              offset + (index - 1) * -itemHeight,
-              offset + index * -itemHeight,
-              offset + (index + 1) * -itemHeight,
-              offset + (index + 2) * -itemHeight,
-            ],
-            [0.85, 0.95, 1.1, 0.95, 0.85],
-          );
-
-          const background = useTransform(
-            y,
-            [
-              offset + (index - 1) * -itemHeight,
-              offset + index * -itemHeight,
-              offset + (index + 1) * -itemHeight,
-            ],
-            ["#FFFFFF", "#f17463", "#FFFFFF"],
-          );
-
-          const borderColor = useTransform(
-            y,
-            [
-              offset + (index - 1) * -itemHeight,
-              offset + index * -itemHeight,
-              offset + (index + 1) * -itemHeight,
-            ],
-            ["#FFFFFF", "#f17463", "#FFFFFF"],
-          );
-
-          return (
-            <motion.div
-              key={`${index}-${card.title}`}
-              className="mx-auto mt-4 w-full max-w-sm shrink-0 rounded-2xl shadow-xl"
-              style={{
-                scale,
-                background,
-                borderColor,
-              }}
-            >
-              <DeployCard
-                variant={card.variant}
-                title={card.title}
-                subtitle={card.subtitle}
-                branch={card.branch}
-              />
-            </motion.div>
-          );
-        })}
+        {extendedCards.map((card, index) => (
+          <ScrollingDeployCard
+            key={`${index}-${card.title}`}
+            card={card}
+            index={index}
+            y={y}
+            offset={offset}
+            itemHeight={itemHeight}
+          />
+        ))}
       </motion.div>
     </div>
   );

@@ -162,36 +162,37 @@ export function OnboardingModal() {
         </>
       ) : (
         <>
-          <PageHead title="How the Free plan works">
-            You can build real schemas on Free. You write them as code, and the canvas draws them.
+          <PageHead title="Welcome to dbluna — no sign-up required">
+            Design visually on the canvas or write DBML code — both stay in two-way sync and save automatically in this
+            browser.
           </PageHead>
           <div className={styles.group}>
             <span className={styles.label}>First steps</span>
             <ol className={styles.steps}>
               <li className={styles.stepItem}>
                 <span>
-                  Open the <b>Code</b> tab and write tables in DBML, for example{" "}
-                  <b>Table users {"{"} id int [pk] {"}"}</b>.
+                  Add a table from the floating toolbar, pick a starter schema in <b>Templates</b>, or write DBML in the{" "}
+                  <b>Code</b> tab.
                 </span>
               </li>
               <li className={styles.stepItem}>
                 <span>
-                  Link tables with <b>Ref:</b> lines. The canvas draws each relationship as you type.
+                  Drag between column handles to connect foreign keys, and check <b>Issues</b> for schema warnings.
                 </span>
               </li>
               <li className={styles.stepItem}>
-                <span>Pan and zoom the canvas to check the result. On Free the canvas is view-only.</span>
+                <span>
+                  Export SQL, DBML, JSON, or SVG, or send a zero-account read-only link with <b>Share</b>.
+                </span>
               </li>
             </ol>
           </div>
           <div className={styles.group}>
-            <span className={styles.label}>Limits</span>
+            <span className={styles.label}>Free limits &amp; Pro</span>
             <ul className={styles.rows}>
-              <Row icon={Table} title={`Up to ${FREE_MAX_TABLES_PER_DIAGRAM} tables per diagram`} {...rowProps}>
-                The Code tab tells you when a change would go over, and keeps your text so nothing is lost.
-              </Row>
-              <Row icon={LayoutTemplate} title={`Up to ${FREE_MAX_DIAGRAMS} diagrams`} {...rowProps}>
-                The My diagrams list shows how many you&apos;ve used.
+              <Row icon={Table} title={`Up to ${FREE_MAX_DIAGRAMS} diagrams · ${FREE_MAX_TABLES_PER_DIAGRAM} tables each`} {...rowProps}>
+                Stored locally in this browser. Create an account &amp; upgrade to Pro for unlimited diagrams/tables,
+                cloud sync, team collaboration, version history, DB/BACPAC imports, DBML Docs, and Luna AI.
               </Row>
             </ul>
           </div>
@@ -207,18 +208,18 @@ export function OnboardingModal() {
             panels.
           </PageHead>
           <ul className={styles.rows}>
-            <Row icon={Plus} title="Add things" pro {...rowProps}>
+            <Row icon={Plus} title="Add things" {...rowProps}>
               The floating toolbar adds a <b>table</b>, a <b>note</b> for comments, or an <b>area</b> to frame a group
               of tables.
             </Row>
-            <Row icon={LinkIcon} title="Connect tables" pro {...rowProps}>
+            <Row icon={LinkIcon} title="Connect tables" {...rowProps}>
               Hover a column to see its handles, then drag from one onto a column in another table. Click a line to
               select it; its details open in the Relationships tab.
             </Row>
             <Row icon={Move} title="Move and select" {...rowProps}>
               Drag a table to move it. Drag on empty space to select several; hold Shift to add to the selection.
             </Row>
-            <Row icon={Lock} title="Lock and recolor" pro {...rowProps}>
+            <Row icon={Lock} title="Lock and recolor" {...rowProps}>
               Hover a table&apos;s header for its lock and its menu, which changes the color or deletes it.
             </Row>
             <Row icon={Eye} title="Follow a relationship" {...rowProps}>
@@ -248,31 +249,31 @@ export function OnboardingModal() {
             <b>Tabs</b> menu, and give each its own look under <b>Style</b>.
           </PageHead>
           <ul className={styles.rows}>
-            <Row icon={Table} title="Tables" pro {...rowProps}>
+            <Row icon={Table} title="Tables" {...rowProps}>
               Every table as a card. Open one to edit its columns, schema, color and comment.
             </Row>
-            <Row icon={LinkIcon} title="Relationships" pro {...rowProps}>
+            <Row icon={LinkIcon} title="Relationships" {...rowProps}>
               Grouped by table. Open one to see both tables, the cardinality, and what happens on delete or update.
             </Row>
-            <Row icon={AlertCircle} title="Issues" pro {...rowProps}>
+            <Row icon={AlertCircle} title="Issues" {...rowProps}>
               Checks names, keys, types and relationships as you work. Click an issue to jump to it.
             </Row>
-            <Row icon={Database} title="Database" pro {...rowProps}>
+            <Row icon={Database} title="Database" {...rowProps}>
               The project name, database type and overview note.
             </Row>
-            <Row icon={Layers} title="Schemas" pro {...rowProps}>
+            <Row icon={Layers} title="Schemas" {...rowProps}>
               The schemas in this database. Rename one, or move tables between them.
             </Row>
-            <Row icon={ListOrdered} title="Enums" pro {...rowProps}>
+            <Row icon={ListOrdered} title="Enums" {...rowProps}>
               Named sets of values, like order statuses, that you can use as a column type.
             </Row>
-            <Row icon={StickyNote} title="Notes" pro {...rowProps}>
+            <Row icon={StickyNote} title="Notes" {...rowProps}>
               Sticky notes on the canvas for decisions and open questions.
             </Row>
-            <Row icon={Square} title="Areas" pro {...rowProps}>
+            <Row icon={Square} title="Areas" {...rowProps}>
               Frames that group tables, like a module. Each shows which tables sit inside it.
             </Row>
-            <Row icon={LayoutTemplate} title="Templates" pro {...rowProps}>
+            <Row icon={LayoutTemplate} title="Templates" {...rowProps}>
               Ready-made schemas to start from, added next to what you already have.
             </Row>
             <Row icon={Code} title="Code" {...rowProps}>
@@ -305,7 +306,7 @@ export function OnboardingModal() {
               Each table name shows its canvas color. The code font is Inter by default; switch to monospace under{" "}
               <b>Style</b>.
             </Row>
-            <Row icon={Download} title="Copy and download" pro {...rowProps}>
+            <Row icon={Download} title="Copy and download" {...rowProps}>
               The buttons at the top right copy the code or save it as a file.
             </Row>
           </ul>
@@ -338,10 +339,10 @@ export function OnboardingModal() {
           <div className={styles.group}>
             <span className={styles.label}>Export</span>
             <ul className={styles.rows}>
-              <Row icon={Download} title="Schema" pro {...rowProps}>
+              <Row icon={Download} title="Schema" {...rowProps}>
                 JSON (the whole diagram), DBML, or a SQL script for PostgreSQL, MySQL, SQL Server or Oracle.
               </Row>
-              <Row icon={FileText} title="Image" pro {...rowProps}>
+              <Row icon={FileText} title="Image" {...rowProps}>
                 An SVG picture of the canvas, sharp at any size.
               </Row>
               <Row icon={BookOpen} title="DBML Docs" pro {...rowProps}>
@@ -360,11 +361,11 @@ export function OnboardingModal() {
             Everything here lives in the top bar, next to your diagram&apos;s name.
           </PageHead>
           <ul className={styles.rows}>
-            <Row icon={Share2} title="Share" pro {...rowProps}>
+            <Row icon={Share2} title="Share" {...rowProps}>
               A view-only link anyone can open, no account needed. They can save their own copy.
             </Row>
             <Row icon={UserPlus} title="Invite" pro {...rowProps}>
-              Invite by email as an editor or a viewer. The diagram syncs to the cloud first.
+              Invite by email as an admin, editor or viewer. The diagram syncs to the cloud first.
             </Row>
             <Row icon={History} title="History" pro {...rowProps}>
               Save named versions and restore any of them. Restoring saves the current state first, so it can be
@@ -423,19 +424,19 @@ export function OnboardingModal() {
               <ul>
                 <li>
                   <Check className="size-3.5" />
-                  Write schemas in the Code tab
+                  Full visual canvas, side panels &amp; two-way DBML code
                 </li>
                 <li>
                   <Check className="size-3.5" />
-                  View them on the canvas
+                  No sign-up needed — saved automatically in this browser
                 </li>
                 <li>
                   <Check className="size-3.5" />
-                  Up to {FREE_MAX_TABLES_PER_DIAGRAM} tables per diagram
+                  Up to {FREE_MAX_DIAGRAMS} diagrams, {FREE_MAX_TABLES_PER_DIAGRAM} tables each
                 </li>
                 <li>
                   <Check className="size-3.5" />
-                  Up to {FREE_MAX_DIAGRAMS} diagrams, saved in this browser
+                  SQL, DBML, JSON &amp; SVG export + read-only share links
                 </li>
               </ul>
             </div>
@@ -445,19 +446,19 @@ export function OnboardingModal() {
               <ul>
                 <li>
                   <Check className="size-3.5" />
-                  The full visual editor and every side panel
+                  Unlimited diagrams and tables
                 </li>
                 <li>
                   <Check className="size-3.5" />
-                  Unlimited tables and diagrams
+                  Cloud sync across devices &amp; version history
                 </li>
                 <li>
                   <Check className="size-3.5" />
-                  Cloud sync, sharing, invites and version history
+                  Live team collaboration (up to 5 members with roles)
                 </li>
                 <li>
                   <Check className="size-3.5" />
-                  Import, export, DBML Docs and Luna AI
+                  PostgreSQL, SQL Server &amp; BACPAC import, DBML Docs &amp; Luna AI
                 </li>
               </ul>
             </div>

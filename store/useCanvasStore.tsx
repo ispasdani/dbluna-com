@@ -3,7 +3,6 @@ import { persist } from "zustand/middleware";
 import { useEditorStore } from "./useEditorStore";
 import { createDebouncedStorage } from "./debounced-storage";
 import { useUpgradeToastStore } from "./useUpgradeToastStore";
-import { dlog } from "@/lib/debug-selection";
 
 export type CanvasBackground = "grid" | "dots";
 
@@ -210,6 +209,11 @@ type CanvasState = {
   // lapsed-Pro cloud session. Set from app/(diagram)/d/[id]/page.tsx.
   codeReadOnly: boolean;
   setCodeReadOnly: (v: boolean) => void;
+  // Runtime-only cap on tables per diagram (null == unlimited). Enforced by
+  // `addTable` so both the floating canvas toolbar and the Tables panel stay
+  // aligned with the Code editor's table-cap guard.
+  tableCap: number | null;
+  setTableCap: (cap: number | null) => void;
   activeDiagramId: string | null;
   // Persisted (unlike activeDiagramId) so /d can reopen exactly the diagram
   // the user last had open on this browser, not just the last one written.
@@ -333,11 +337,12 @@ export const useCanvasStore = create<CanvasState>()(
       setReadOnly: (v) => set({ readOnly: v }),
       codeReadOnly: false,
       setCodeReadOnly: (v) => set({ codeReadOnly: v }),
+      tableCap: null,
+      setTableCap: (cap) => set({ tableCap: cap }),
       activeDiagramId: null,
       lastOpenedDiagramId: null,
       diagrams: {},
       setDiagramId: (id) => {
-        dlog("store", "setDiagramId() — active diagram swapped", id); // TEMP diagnostics
         const { activeDiagramId, diagrams } = get();
 
         // 1. Save current active state to map
@@ -456,13 +461,6 @@ export const useCanvasStore = create<CanvasState>()(
       // cross-device bootstrap) legitimately pass storage:"cloud"/cloudId
       // through this same action.
       importDiagram: (id, data) => {
-        // TEMP diagnostics — this replaces every table and relationship at
-        // once, so it re-renders the whole canvas. See lib/debug-selection.ts.
-        dlog("store", "importDiagram() — whole diagram replaced", {
-          id,
-          tables: data.tables?.length,
-          relationships: data.relationships?.length,
-        });
         set((s) => ({
           diagrams: {
             ...s.diagrams,
@@ -549,7 +547,6 @@ export const useCanvasStore = create<CanvasState>()(
         set((s) => ({ isFocusModeEnabled: !s.isFocusModeEnabled }));
       },
       setSelectedTableIds: (ids) => {
-        dlog("store", "setSelectedTableIds()", ids); // TEMP diagnostics
         set((s) => ({
           selectedTableIds: ids,
           selectedRelationshipId: null,
@@ -565,8 +562,13 @@ export const useCanvasStore = create<CanvasState>()(
           selectedAreaIds: clear(s.selectedAreaIds),
         })),
       addTable: () => {
-        if (get().readOnly) {
+        const { readOnly, tableCap, tables } = get();
+        if (readOnly) {
           useUpgradeToastStore.getState().trigger();
+          return;
+        }
+        if (tableCap != null && tables.length >= tableCap) {
+          useUpgradeToastStore.getState().trigger("table-cap");
           return;
         }
         set((s) => {

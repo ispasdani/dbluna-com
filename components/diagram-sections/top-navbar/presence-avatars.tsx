@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "convex/react";
+import { useConvexAuth, useQuery } from "convex/react";
 import {
   HoverCard,
   HoverCardContent,
@@ -38,13 +38,14 @@ function fullName(firstName: string, lastName?: string) {
 // avatar opens the Collaborators dialog to manage roles, remove members, or
 // leave the diagram.
 export function PresenceAvatars({ cloudId, onManageMembers }: PresenceAvatarsProps) {
+  const { isAuthenticated } = useConvexAuth();
   const membersQuery = useQuery(
     api.diagramMembers.listMembers,
-    cloudId ? { diagramId: cloudId as Id<"diagrams"> } : "skip"
+    isAuthenticated && cloudId ? { diagramId: cloudId as Id<"diagrams"> } : "skip"
   );
   const active = useQuery(
     api.diagramPresence.listActive,
-    cloudId ? { diagramId: cloudId as Id<"diagrams"> } : "skip"
+    isAuthenticated && cloudId ? { diagramId: cloudId as Id<"diagrams"> } : "skip"
   );
 
   const onlineIds = new Set((active ?? []).map((m) => m.userId));

@@ -7,6 +7,13 @@ import {
 } from "../diagram-capabilities";
 import { FREE_MAX_DIAGRAMS, FREE_MAX_TABLES_PER_DIAGRAM } from "../plan-limits";
 
+describe("plan-limits", () => {
+  it("defines Free limits at 5 diagrams and 20 tables per diagram", () => {
+    expect(FREE_MAX_DIAGRAMS).toBe(5);
+    expect(FREE_MAX_TABLES_PER_DIAGRAM).toBe(20);
+  });
+});
+
 describe("canRoleEditDiagram", () => {
   it("allows owner, admin, and editor but rejects viewer and nullish", () => {
     expect(canRoleEditDiagram("owner")).toBe(true);
@@ -19,24 +26,25 @@ describe("canRoleEditDiagram", () => {
 });
 
 describe("resolveDiagramCapabilities — local diagrams", () => {
-  it("grants Free users Code-tab-only editing with table and diagram caps", () => {
+  it("grants anonymous / Free users full local canvas, code, and tabs with 5-diagram & 20-table caps", () => {
     const caps = resolveDiagramCapabilities({
       gateActive: true,
       planResolved: true,
       userIsPro: false,
       isCloudDiagram: false,
+      isAuthenticated: false,
     });
 
     expect(caps).toEqual({
       isPro: false,
       planResolved: true,
       diagramRole: null,
-      readOnlyReason: "free-plan",
-      canEditCanvas: false,
+      readOnlyReason: null,
+      canEditCanvas: true,
       canEditCode: true,
       tableCap: FREE_MAX_TABLES_PER_DIAGRAM,
       diagramCap: FREE_MAX_DIAGRAMS,
-      visibleTabs: FREE_TAB_IDS,
+      visibleTabs: ALL_TAB_IDS,
       canUseAiChat: false,
       canUseDocsMode: false,
     });
@@ -65,7 +73,7 @@ describe("resolveDiagramCapabilities — local diagrams", () => {
     });
   });
 
-  it("stays restrictive with loading reason while user plan is still loading", () => {
+  it("keeps local canvas editable with Free caps while plan query is still resolving", () => {
     const caps = resolveDiagramCapabilities({
       gateActive: true,
       planResolved: false,
@@ -74,14 +82,35 @@ describe("resolveDiagramCapabilities — local diagrams", () => {
     });
 
     expect(caps.planResolved).toBe(false);
-    expect(caps.canEditCanvas).toBe(false);
+    expect(caps.canEditCanvas).toBe(true);
     expect(caps.canEditCode).toBe(true);
-    expect(caps.readOnlyReason).toBe("loading");
+    expect(caps.readOnlyReason).toBeNull();
     expect(caps.tableCap).toBe(FREE_MAX_TABLES_PER_DIAGRAM);
+    expect(caps.diagramCap).toBe(FREE_MAX_DIAGRAMS);
+    expect(caps.canUseAiChat).toBe(false);
+    expect(caps.canUseDocsMode).toBe(false);
   });
 });
 
 describe("resolveDiagramCapabilities — cloud diagrams", () => {
+  it("returns sign-in-required when signed out on a cached cloud diagram", () => {
+    const caps = resolveDiagramCapabilities({
+      gateActive: true,
+      planResolved: true,
+      userIsPro: false,
+      isCloudDiagram: true,
+      isAuthenticated: false,
+      isAuthLoading: false,
+      cloudAccess: null,
+    });
+
+    expect(caps.planResolved).toBe(true);
+    expect(caps.readOnlyReason).toBe("sign-in-required");
+    expect(caps.canEditCanvas).toBe(false);
+    expect(caps.canEditCode).toBe(false);
+    expect(caps.visibleTabs).toEqual(FREE_TAB_IDS);
+  });
+
   it("locks both canvas and code while cloud access is loading or null", () => {
     const loadingCaps = resolveDiagramCapabilities({
       gateActive: true,
@@ -127,7 +156,6 @@ describe("resolveDiagramCapabilities — cloud diagrams", () => {
     expect(caps.canEditCode).toBe(false);
     expect(caps.visibleTabs).toEqual(FREE_TAB_IDS);
     expect(caps.canUseAiChat).toBe(false);
-    // Personal Pro perks still apply to their own account & viewing docs
     expect(caps.diagramCap).toBeNull();
     expect(caps.canUseDocsMode).toBe(true);
   });
@@ -168,7 +196,6 @@ describe("resolveDiagramCapabilities — cloud diagrams", () => {
       expect(caps.tableCap).toBeNull();
       expect(caps.visibleTabs).toEqual(ALL_TAB_IDS);
       expect(caps.canUseDocsMode).toBe(true);
-      // Personal account gates stay scoped to the Free user
       expect(caps.diagramCap).toBe(FREE_MAX_DIAGRAMS);
       expect(caps.canUseAiChat).toBe(false);
     }
