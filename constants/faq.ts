@@ -1,42 +1,39 @@
+import { FREE_MAX_DIAGRAMS, FREE_MAX_TABLES_PER_DIAGRAM } from "@/lib/plan-limits";
+
 export const faqs = [
   {
     question: "What is DBLuna and what does it do?",
     answer:
-      "DBLuna is a visual database schema design and documentation tool. Design tables, columns, and relationships on an infinite canvas, keep everything in sync with a DBML code editor, and get a searchable documentation site generated automatically. No separate write-up needed.",
+      "DBLuna is a visual database schema design and documentation tool. Design tables, columns, and relationships on an infinite canvas, keep everything in two-way sync with a DBML code editor, and generate searchable schema documentation on Pro.",
   },
   {
-    question: "How do I create my first database schema?",
+    question: "Do I need an account to start using DBLuna?",
     answer:
-      "Add a table from the toolbar, then click into it to add columns, set types, and mark primary keys. Drag between columns to create foreign-key relationships. Prefer code? Switch to the Code tab and write DBML directly, and the canvas updates as you type. You can also start from a template in the Templates tab.",
+      `No. You can open the editor right away and design up to ${FREE_MAX_DIAGRAMS} local diagrams (${FREE_MAX_TABLES_PER_DIAGRAM} tables each) stored automatically in your browser. You only need an account and Pro subscription when you want cloud sync, team collaboration, version history, database/BACPAC imports, DBML Docs, or Luna AI.`,
   },
   {
     question: "What export and import formats are supported?",
     answer:
-      "You can export a full-fidelity DBML or JSON file and import it back exactly as it was. For pulling in an existing schema, DBLuna also supports live imports from PostgreSQL and SQL Server connections, plus CSV and BACPAC files.",
-  },
-  {
-    question: "Can I import an existing database?",
-    answer:
-      "Yes. Connect directly to a live PostgreSQL or SQL Server database, or upload a CSV or BACPAC file, and DBLuna will parse the schema and lay it out on the canvas automatically.",
+      "Every user can export SQL (PostgreSQL, MySQL, SQL Server, Oracle), DBML, JSON, and cropped SVG images, or generate zero-account read-only share links. On Pro, you can also import schemas directly from live PostgreSQL and SQL Server databases, BACPAC archives, SQL scripts, CSV spreadsheets, and JSON.",
   },
   {
     question: "Can I share a schema with my team?",
     answer:
-      "You can generate a read-only share link for any diagram. No account needed on either end, and nothing is sent to a server since the link encodes the diagram itself. Real-time multi-user editing with live cursors and roles isn't available yet; it's on our roadmap.",
+      "Yes. On Free, you can generate a read-only URL share link for any diagram — no account needed on either end, since the link encodes the diagram itself. On Pro, you can sync diagrams to the cloud and invite up to 5 teammates by email with Admin, Editor, or Viewer roles and live presence.",
   },
   {
     question: "What's the difference between visual and code modes?",
     answer:
-      "Visual mode is the drag-and-drop canvas for tables, relationships, notes, and areas. Code mode is a DBML editor (with JSON and Mermaid views). Both stay in sync, so editing either one updates the other instantly.",
+      "Visual mode is the drag-and-drop canvas for tables, relationships, notes, and areas. Code mode is a DBML editor (with JSON and Mermaid views). Both stay in two-way sync on Free and Pro, so editing either one updates the other instantly.",
   },
   {
     question: "What can I do on the Free plan?",
     answer:
-      "Free accounts are view-only: you can open and browse any diagram shared with you, including its generated documentation. To create, edit, export, or share your own diagrams, you'll need a Pro plan.",
+      `Without even signing in, you get the full visual canvas, all side panels (tables, relationships, notes, areas, schemas, linter, templates), two-way DBML editing, SQL/DBML/JSON/SVG exports, and read-only share links for up to ${FREE_MAX_DIAGRAMS} local diagrams with up to ${FREE_MAX_TABLES_PER_DIAGRAM} tables each.`,
   },
   {
     question: "Where is my data stored? Is it safe?",
     answer:
-      "By default, every diagram is stored locally in your browser. Nothing leaves your device. If you want to reach a diagram from another device, you can opt in to cloud sync per diagram; it's never required.",
+      "By default, every diagram is stored locally in your browser's IndexedDB and never leaves your device. If you upgrade to Pro, you can opt in to cloud sync per diagram to back up your work across devices and collaborate with teammates.",
   },
 ];
