@@ -31,8 +31,14 @@ export const create = mutation({
       throw new ConvexError("Only the diagram owner can invite someone as an admin.");
     }
 
-    const plan = user.planId ? await ctx.db.get(user.planId) : null;
-    requirePro(user, plan);
+    // Scope Pro entitlement to the diagram's owner (matching requireProDiagramEditor)
+    // so an admin collaborator on a Pro owner's diagram can invite teammates
+    // regardless of their own personal plan, while a lapsed owner's diagram cannot.
+    const owner =
+      diagram.ownerId === user._id ? user : await ctx.db.get(diagram.ownerId);
+    if (!owner) throw new ConvexError("Diagram owner not found.");
+    const ownerPlan = owner.planId ? await ctx.db.get(owner.planId) : null;
+    requirePro(owner, ownerPlan);
 
     const [members, pendingInvites] = await Promise.all([
       ctx.db

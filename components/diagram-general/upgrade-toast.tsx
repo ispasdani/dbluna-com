@@ -2,12 +2,9 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { useQuery } from "convex/react";
-import { Sparkles, X } from "lucide-react";
+import { Eye, Lock, Sparkles, X } from "lucide-react";
 import { useUpgradeToastStore } from "@/store/useUpgradeToastStore";
-import { useCanvasStore } from "@/store/useCanvasStore";
-import { api } from "@/convex/_generated/api";
-import type { Id } from "@/convex/_generated/dataModel";
+import { useCapabilities } from "@/components/diagram-general/capabilities-context";
 
 const AUTO_DISMISS_MS = 4500;
 
@@ -15,22 +12,7 @@ export function UpgradeToast() {
   const visible = useUpgradeToastStore((s) => s.visible);
   const nonce = useUpgradeToastStore((s) => s.nonce);
   const dismiss = useUpgradeToastStore((s) => s.dismiss);
-
-  // Role-aware copy (docs/archive/release-1-0/collaboration-plan.md Phase A §5): every
-  // read-only-gated action in the app funnels through this single toast, so
-  // branching the subtitle here — rather than threading a "why" through each
-  // of the ~30 call sites — is the only change needed to stop an invited,
-  // not-yet-Pro collaborator from reading "your diagrams" about someone
-  // else's diagram.
-  const activeDiagramId = useCanvasStore((s) => s.activeDiagramId);
-  const cloudId = useCanvasStore((s) =>
-    s.activeDiagramId ? s.diagrams[s.activeDiagramId]?.cloudId : null
-  );
-  const role = useQuery(
-    api.diagrams.getMyRole,
-    cloudId ? { diagramId: cloudId as Id<"diagrams"> } : "skip"
-  );
-  const isInvitedMember = Boolean(activeDiagramId) && role != null && role !== "owner";
+  const { readOnlyReason, diagramRole } = useCapabilities();
 
   // Restarts on every `nonce` bump, so repeated blocked attempts keep the
   // toast alive instead of letting an in-flight timer cut it short.
@@ -42,6 +24,27 @@ export function UpgradeToast() {
 
   if (!visible) return null;
 
+  const isViewerBlocked = readOnlyReason === "viewer-role";
+  const isCollaboratorOnLapsedOwner =
+    readOnlyReason === "owner-plan-lapsed" && diagramRole !== "owner";
+  const showUpgradeCta = !isViewerBlocked && !isCollaboratorOnLapsedOwner;
+
+  const title = isViewerBlocked
+    ? "View-only access"
+    : isCollaboratorOnLapsedOwner
+      ? "Editing unavailable"
+      : "Upgrade to Pro to perform this action";
+
+  const subtitle = isViewerBlocked
+    ? "You were invited as a viewer on this diagram. Ask the owner or an admin for editor access."
+    : isCollaboratorOnLapsedOwner
+      ? "Editing is paused because the diagram owner's Pro subscription is inactive."
+      : readOnlyReason === "owner-plan-lapsed"
+        ? "Your Pro subscription has ended — renew Pro to keep editing cloud diagrams."
+        : "Upgrade to Pro for full visual canvas editing, unlimited diagrams, imports, and cloud sync.";
+
+  const Icon = isViewerBlocked ? Eye : isCollaboratorOnLapsedOwner ? Lock : Sparkles;
+
   return (
     <div
       role="status"
@@ -52,26 +55,22 @@ export function UpgradeToast() {
 
         <div className="relative flex items-center gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-500 via-purple-500 to-sky-400 shadow-lg shadow-purple-500/40">
-            <Sparkles className="h-4 w-4 text-white" />
+            <Icon className="h-4 w-4 text-white" />
           </div>
 
           <div className="pr-1">
-            <p className="text-sm font-medium text-white">
-              Upgrade to Pro to perform this action
-            </p>
-            <p className="text-xs text-white/60">
-              {isInvitedMember
-                ? "You were invited to this diagram — upgrade to Pro to make changes."
-                : "Free accounts can only view diagrams created by Pro users."}
-            </p>
+            <p className="text-sm font-medium text-white">{title}</p>
+            <p className="text-xs text-white/60">{subtitle}</p>
           </div>
 
-          <Link
-            href="/pricing"
-            className="ml-2 shrink-0 rounded-lg bg-gradient-to-r from-fuchsia-500 to-sky-400 px-3 py-1.5 text-xs font-semibold text-white transition-transform hover:scale-105"
-          >
-            Upgrade
-          </Link>
+          {showUpgradeCta && (
+            <Link
+              href="/pricing"
+              className="ml-2 shrink-0 rounded-lg bg-gradient-to-r from-fuchsia-500 to-sky-400 px-3 py-1.5 text-xs font-semibold text-white transition-transform hover:scale-105"
+            >
+              Upgrade
+            </Link>
+          )}
 
           <button
             onClick={dismiss}

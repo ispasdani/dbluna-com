@@ -44,8 +44,10 @@ Last updated against `main` (`30cca46`)
 - [x] **Auth race condition on `/d/join` and `/d/cloud/[cloudId]`**
   - `JoinInvitePage` and `CloudDiagramBootstrapPage` now wait for `useConvexAuth()` before calling `diagramInvites.accept` / `pullCloudDiagram`, retry transient post-signup webhook lag on `/d/join`, avoid React StrictMode cancellation hangs, and provide Try again / Back to diagrams recovery actions.
 
-- [ ] **Client vs. server role/plan gating inconsistencies**
-  - `app/(diagram)/d/[id]/page.tsx` (`DiagramPage`) derives `canEditCanvas` solely from the caller's own `isPro`, ignoring their diagram role (`viewer`) and the diagram owner's plan. A Pro user invited as a `viewer` gets editable UI that fails when syncing; conversely, `requireProDiagramEditor` allows Free editors on a Pro owner's diagram, contradicting both `DiagramPage` and the notice in `InviteDialog`.
+- [x] **Client vs. server role/plan gating inconsistencies**
+  - Added `convex/diagrams.ts` `getAccess` (`{ role, ownerIsPro }`) and `lib/diagram-capabilities.ts` (`resolveDiagramCapabilities`, covered by `lib/__tests__/diagram-capabilities.test.ts`), and aligned `convex/diagramInvites.ts` `create` with owner-scoped Pro entitlement.
+  - Updated `DiagramPage` and `useCloudAutoSave` so `viewer` collaborators and lapsed-owner cloud diagrams lock both canvas and Code-tab editing (and never fire doomed autosave pushes on camera pan/zoom), while Free `editor`/`admin` collaborators on an active-Pro owner's cloud diagram get full canvas, Code-tab, and side-panel editing matching `requireProDiagramEditor`.
+  - Updated `TopNavbar`, `CanvasFloatingToolbar`, `UpgradeToast`, `MyDiagramsDialog`, and `HistoryDialog` with role-aware view-only messaging and per-diagram controls instead of prompting viewers to buy Pro.
 
 - [ ] **Marketing copy & pricing contradictions**
   - `constants/pricing.tsx` advertises **Export to PDF** (not implemented), **AI credits purchase** (only monthly allowance exists, no top-up purchase flow), and **Workspaces: Unlimited** on Pro.

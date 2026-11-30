@@ -32,6 +32,8 @@ import {
 import { useCanvasStore } from "@/store/useCanvasStore";
 import { useUpgradeToastStore } from "@/store/useUpgradeToastStore";
 import { useCapabilities } from "@/components/diagram-general/capabilities-context";
+import { canRoleEditDiagram } from "@/lib/diagram-capabilities";
+import { EDITING_GATE_ENABLED } from "@/lib/feature-flags";
 import { useCloudSync } from "@/hooks/use-cloud-sync";
 import { leaveCloudDiagram, softDeleteCloudDiagram } from "@/lib/diagram-persistence";
 import { api } from "@/convex/_generated/api";
@@ -211,6 +213,23 @@ export function MyDiagramsDialog({ open, onOpenChange, readOnly = false }: MyDia
   const shownSchemas = shown
     ? new Set(shown.tables.map((t) => splitSchemaName(t.name).schema).filter(Boolean)).size
     : 0;
+  const shownCloudId =
+    shown?.storage === "cloud" && shown.cloudId ? (shown.cloudId as Id<"diagrams">) : null;
+  const shownAccess = useQuery(
+    api.diagrams.getAccess,
+    open && shownCloudId ? { diagramId: shownCloudId } : "skip"
+  );
+  const canEditShown =
+    !shown || shown.storage !== "cloud"
+      ? !readOnly
+      : Boolean(
+          shownAccess &&
+            canRoleEditDiagram(shownAccess.role) &&
+            (!EDITING_GATE_ENABLED || shownAccess.ownerIsPro)
+        );
+  const canShowCloudAction =
+    Boolean(shown) &&
+    (shown!.storage === "local" || shownAccess?.role === "owner");
 
   const handleOpen = (id: string) => {
     onOpenChange(false);
@@ -219,7 +238,7 @@ export function MyDiagramsDialog({ open, onOpenChange, readOnly = false }: MyDia
 
   const startRename = (id: string, currentName: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (readOnly) {
+    if (readOnly || !canEditShown) {
       useUpgradeToastStore.getState().trigger();
       return;
     }
@@ -242,7 +261,7 @@ export function MyDiagramsDialog({ open, onOpenChange, readOnly = false }: MyDia
 
   const handleDuplicate = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (readOnly) {
+    if (readOnly || atDiagramCap) {
       useUpgradeToastStore.getState().trigger();
       return;
     }
@@ -540,15 +559,23 @@ export function MyDiagramsDialog({ open, onOpenChange, readOnly = false }: MyDia
                     </button>
                     {!readOnly && (
                       <>
-                        <button type="button" className={styles.btn} onClick={(e) => startRename(shownId, shown.name, e)}>
-                          <Pencil className="w-3.5 h-3.5" />
-                          Rename
-                        </button>
-                        <button type="button" className={styles.btn} onClick={(e) => handleDuplicate(shownId, e)}>
+                        {canEditShown && (
+                          <button type="button" className={styles.btn} onClick={(e) => startRename(shownId, shown.name, e)}>
+                            <Pencil className="w-3.5 h-3.5" />
+                            Rename
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className={styles.btn}
+                          disabled={atDiagramCap}
+                          title={atDiagramCap ? `${diagramCount}/${diagramCap} diagrams used — upgrade to Pro for unlimited` : undefined}
+                          onClick={(e) => handleDuplicate(shownId, e)}
+                        >
                           <Copy className="w-3.5 h-3.5" />
                           Duplicate
                         </button>
-                        <CloudAction id={shownId} />
+                        {canShowCloudAction && <CloudAction id={shownId} />}
                         <button
                           type="button"
                           className={cn(styles.btn, styles.danger)}

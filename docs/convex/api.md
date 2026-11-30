@@ -11,7 +11,8 @@ Every public function, the check it runs first, and what it does. As of 16 Nov 2
 | `isPro` / `requirePro` | `hasActivePaidAccess` (`lib/subscription-rules.ts`): a paid plan slug (`pro`, `enterprise`), an active status, and a period end not more than 3 days past. |
 | `requireDiagramRole(ctx, id, roles)` | The caller is the diagram's owner (`diagrams.ownerId`) or has a `diagramMembers` row with one of `roles`. |
 | `requireDiagramViewer` / `Editor` / `OwnerOrAdmin` | `requireDiagramRole` with any role / owner, admin or editor / owner or admin. |
-| `requireProDiagramViewer` / `Editor` | The same, plus the caller is Pro. |
+| `requireProDiagramViewer` | Viewer role, plus the **caller** is Pro (used by version history & cloud AI chat reads). |
+| `requireProDiagramEditor` | Editor/admin/owner role, plus the **diagram owner** is Pro. |
 
 ## Diagrams (`convex/diagrams.ts`)
 
@@ -19,6 +20,7 @@ Every public function, the check it runs first, and what it does. As of 16 Nov 2
 |---|---|---|---|
 | `create` | mutation | `requireSignedInPro` | Saves a local diagram to the cloud and records a `promotion` version. |
 | `get` | query | Owner or member | The diagram, or `null` (not an error) when the caller has no access, so the page can show its own message. |
+| `getAccess` | query | Owner or member | `{ role, ownerIsPro }` or `null`. Drives role- and owner-plan-aware client capabilities on `/d/[id]` and `MyDiagramsDialog`. |
 | `getMyRole` | query | None (signed-in) | The caller's role or `null`. For wording in the UI only; gates nothing. |
 | `list` | query | Signed in | The caller's diagrams. |
 | `update` | mutation | `requireProDiagramEditor` | Replaces the diagram's content. Refuses with `CONFLICT` if `expectedUpdatedAt` is stale. May take an `auto` version. |

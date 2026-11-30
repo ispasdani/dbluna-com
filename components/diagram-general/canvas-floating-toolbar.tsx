@@ -45,10 +45,7 @@ export function CanvasFloatingToolbar({ readOnly = false }: CanvasFloatingToolba
   const addNote = useCanvasStore((s) => s.addNote);
   const addArea = useCanvasStore((s) => s.addArea);
   const actions = { table: addTable, note: addNote, area: addArea };
-  // Read-only is either the Free plan or the anonymous share-link viewer
-  // (/d/view, which has no plan and gets the fully-capable default). Only the
-  // first can upgrade.
-  const { isPro } = useCapabilities();
+  const { readOnlyReason, diagramRole } = useCapabilities();
 
   return (
     <div className={styles.bar}>
@@ -56,11 +53,20 @@ export function CanvasFloatingToolbar({ readOnly = false }: CanvasFloatingToolba
         <span className={styles.viewOnly}>
           <Eye className="size-3.5" />
           <b>View-only</b>
-          {!isPro && (
+          {readOnlyReason === "free-plan" && (
             <>
               on Free ·<Link href="/pricing">Upgrade to edit</Link>
             </>
           )}
+          {readOnlyReason === "viewer-role" && <>· Viewer access</>}
+          {readOnlyReason === "owner-plan-lapsed" &&
+            (diagramRole === "owner" ? (
+              <>
+                · Pro expired ·<Link href="/pricing">Renew to edit</Link>
+              </>
+            ) : (
+              <>· Owner&apos;s Pro plan inactive</>
+            ))}
         </span>
       ) : (
         <>

@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronRight,
   Database,
+  Eye,
   Image as ImageIcon,
   Download,
   FileText,
@@ -16,6 +17,7 @@ import {
   Sparkles,
   FileCode,
   UserPlus,
+  Users,
   History,
   FileSpreadsheet,
   FileArchive,
@@ -78,7 +80,8 @@ export function TopNavbar({ readOnly = false }: TopNavbarProps) {
     useState<ImportSchemaTab>("postgresql");
 
   const { workspaceMode, setWorkspaceMode } = useViewStore();
-  const { canUseDocsMode, planResolved } = useCapabilities();
+  const { isPro, canUseDocsMode, planResolved, readOnlyReason, diagramRole } =
+    useCapabilities();
 
   countRender("TopNavbar body"); // TEMP diagnostics
   const activeDiagramId = useCanvasStore((s) => s.activeDiagramId);
@@ -220,7 +223,7 @@ export function TopNavbar({ readOnly = false }: TopNavbarProps) {
   };
 
   const handleInviteClick = () => {
-    if (readOnly) {
+    if (readOnly && currentDiagramData.storage !== "cloud") {
       useUpgradeToastStore.getState().trigger();
       return;
     }
@@ -311,20 +314,54 @@ export function TopNavbar({ readOnly = false }: TopNavbarProps) {
             </DiagramButton>
           )}
 
-          {readOnly && (
-            <DiagramButton asChild variant="outlined">
-              <Link href="/pricing">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Upgrade to edit</span>
-              </Link>
-            </DiagramButton>
+          {readOnly &&
+            (readOnlyReason === "free-plan" ||
+              (readOnlyReason === "owner-plan-lapsed" && diagramRole === "owner")) && (
+              <DiagramButton asChild variant="outlined">
+                <Link href="/pricing">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">
+                    {readOnlyReason === "owner-plan-lapsed"
+                      ? "Renew Pro to edit"
+                      : "Upgrade to edit"}
+                  </span>
+                </Link>
+              </DiagramButton>
+            )}
+
+          {readOnly && readOnlyReason === "viewer-role" && (
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground">
+              <Eye className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">View only</span>
+            </span>
           )}
+
+          {readOnly &&
+            readOnlyReason === "owner-plan-lapsed" &&
+            diagramRole !== "owner" && (
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground">
+                <Eye className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">
+                  View only · Owner plan inactive
+                </span>
+              </span>
+            )}
 
           <SavingIndicator />
         </div>
 
         {/* Right cluster — actions + identity */}
         <div className="flex items-center gap-1.5">
+          {readOnly && currentDiagramData.storage === "cloud" && (
+            <>
+              <DiagramButton variant="ghost" onClick={handleInviteClick}>
+                <Users className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Collaborators</span>
+              </DiagramButton>
+              <div className="w-px h-5 bg-border mx-0.5" />
+            </>
+          )}
+
           {!readOnly && (
             <>
               {/* Action buttons */}
@@ -423,83 +460,85 @@ export function TopNavbar({ readOnly = false }: TopNavbarProps) {
                 </Menu.Portal>
               </Menu.Root>
 
-              {/* Import */}
-              <Menu.Root>
-                <Menu.Trigger asChild>
-                  <DiagramButton variant="outlined">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Import</span>
-                    <ChevronDown className="w-3 h-3 text-muted-foreground" />
-                  </DiagramButton>
-                </Menu.Trigger>
-                <Menu.Portal>
-                  <Menu.Content align="end" sideOffset={6} className={cn(menu.menu, menu.io)}>
-                    <Menu.Label className={menu.group}>From a file</Menu.Label>
-                    <Menu.Item className={menu.item} onSelect={handleImportClick}>
-                      <span className={menu.icon}>
-                        <FileText className="w-4 h-4" />
-                      </span>
-                      <span className={menu.text}>
-                        JSON
-                        <small>A diagram exported from dbluna</small>
-                      </span>
-                    </Menu.Item>
-                    <Menu.Item className={menu.item} onSelect={() => handleImportSchemaClick("csv")}>
-                      <span className={menu.icon}>
-                        <FileSpreadsheet className="w-4 h-4" />
-                      </span>
-                      <span className={menu.text}>
-                        CSV
-                        <small>Tables and columns from a spreadsheet</small>
-                      </span>
-                    </Menu.Item>
-                    <Menu.Item className={menu.item} onSelect={() => handleImportSchemaClick("bacpac")}>
-                      <span className={menu.icon}>
-                        <FileArchive className="w-4 h-4" />
-                      </span>
-                      <span className={menu.text}>
-                        BACPAC
-                        <small>A SQL Server export file</small>
-                      </span>
-                    </Menu.Item>
+              {/* Import (requires personal Pro plan for server DB/BACPAC routes & new diagram creation) */}
+              {isPro && (
+                <Menu.Root>
+                  <Menu.Trigger asChild>
+                    <DiagramButton variant="outlined">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Import</span>
+                      <ChevronDown className="w-3 h-3 text-muted-foreground" />
+                    </DiagramButton>
+                  </Menu.Trigger>
+                  <Menu.Portal>
+                    <Menu.Content align="end" sideOffset={6} className={cn(menu.menu, menu.io)}>
+                      <Menu.Label className={menu.group}>From a file</Menu.Label>
+                      <Menu.Item className={menu.item} onSelect={handleImportClick}>
+                        <span className={menu.icon}>
+                          <FileText className="w-4 h-4" />
+                        </span>
+                        <span className={menu.text}>
+                          JSON
+                          <small>A diagram exported from dbluna</small>
+                        </span>
+                      </Menu.Item>
+                      <Menu.Item className={menu.item} onSelect={() => handleImportSchemaClick("csv")}>
+                        <span className={menu.icon}>
+                          <FileSpreadsheet className="w-4 h-4" />
+                        </span>
+                        <span className={menu.text}>
+                          CSV
+                          <small>Tables and columns from a spreadsheet</small>
+                        </span>
+                      </Menu.Item>
+                      <Menu.Item className={menu.item} onSelect={() => handleImportSchemaClick("bacpac")}>
+                        <span className={menu.icon}>
+                          <FileArchive className="w-4 h-4" />
+                        </span>
+                        <span className={menu.text}>
+                          BACPAC
+                          <small>A SQL Server export file</small>
+                        </span>
+                      </Menu.Item>
 
-                    <Menu.Separator className={menu.sep} />
+                      <Menu.Separator className={menu.sep} />
 
-                    <Menu.Label className={menu.group}>From a database</Menu.Label>
-                    <Menu.Item className={menu.item} onSelect={() => handleImportSchemaClick("postgresql")}>
-                      <span className={menu.icon}>
-                        <Database className="w-4 h-4" />
-                      </span>
-                      <span className={menu.text}>
-                        PostgreSQL
-                        <small>Read the schema from a live database</small>
-                      </span>
-                    </Menu.Item>
-                    <Menu.Item className={menu.item} onSelect={() => handleImportSchemaClick("sqlserver")}>
-                      <span className={menu.icon}>
-                        <Database className="w-4 h-4" />
-                      </span>
-                      <span className={menu.text}>
-                        SQL Server
-                        <small>Read the schema from a live database</small>
-                      </span>
-                    </Menu.Item>
+                      <Menu.Label className={menu.group}>From a database</Menu.Label>
+                      <Menu.Item className={menu.item} onSelect={() => handleImportSchemaClick("postgresql")}>
+                        <span className={menu.icon}>
+                          <Database className="w-4 h-4" />
+                        </span>
+                        <span className={menu.text}>
+                          PostgreSQL
+                          <small>Read the schema from a live database</small>
+                        </span>
+                      </Menu.Item>
+                      <Menu.Item className={menu.item} onSelect={() => handleImportSchemaClick("sqlserver")}>
+                        <span className={menu.icon}>
+                          <Database className="w-4 h-4" />
+                        </span>
+                        <span className={menu.text}>
+                          SQL Server
+                          <small>Read the schema from a live database</small>
+                        </span>
+                      </Menu.Item>
 
-                    <Menu.Separator className={menu.sep} />
+                      <Menu.Separator className={menu.sep} />
 
-                    <Menu.Label className={menu.group}>From code</Menu.Label>
-                    <Menu.Item className={menu.item} onSelect={() => handleImportSchemaClick("sql")}>
-                      <span className={menu.icon}>
-                        <Terminal className="w-4 h-4" />
-                      </span>
-                      <span className={menu.text}>
-                        SQL script
-                        <small>Paste CREATE TABLE statements</small>
-                      </span>
-                    </Menu.Item>
-                  </Menu.Content>
-                </Menu.Portal>
-              </Menu.Root>
+                      <Menu.Label className={menu.group}>From code</Menu.Label>
+                      <Menu.Item className={menu.item} onSelect={() => handleImportSchemaClick("sql")}>
+                        <span className={menu.icon}>
+                          <Terminal className="w-4 h-4" />
+                        </span>
+                        <span className={menu.text}>
+                          SQL script
+                          <small>Paste CREATE TABLE statements</small>
+                        </span>
+                      </Menu.Item>
+                    </Menu.Content>
+                  </Menu.Portal>
+                </Menu.Root>
+              )}
 
               {/* Separator before identity */}
               <div className="w-px h-5 bg-border mx-0.5" />
@@ -535,7 +574,6 @@ export function TopNavbar({ readOnly = false }: TopNavbarProps) {
       <MyDiagramsDialog
         open={isMyDiagramsOpen}
         onOpenChange={setIsMyDiagramsOpen}
-        readOnly={readOnly}
       />
       <ShareDialog
         open={isShareOpen}

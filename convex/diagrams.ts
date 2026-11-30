@@ -1,7 +1,13 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
 import { ConvexError } from "convex/values";
-import { requireSignedInPro, requireProDiagramEditor } from "./guards";
+import {
+  getDiagramViewer,
+  isPro,
+  requireSignedInPro,
+  requireProDiagramEditor,
+} from "./guards";
 import { insertVersion, maybeAutoSnapshot } from "./diagramVersions";
 
 const generatePublicId = () => Math.random().toString(36).substring(2, 10);
@@ -263,6 +269,29 @@ export const getMyRole = query({
   },
 });
 
+// Non-throwing access + owner-entitlement lookup for /d/[id] and MyDiagramsDialog:
+// mirrors requireProDiagramEditor's exact rules (role + diagram owner's active
+// Pro plan) so client capabilities never drift from server write guards.
+export const getAccess = query({
+  args: { diagramId: v.id("diagrams") },
+  handler: async (ctx, args) => {
+    const access = await getDiagramViewer(ctx, args.diagramId);
+    if (!access) return null;
+
+    const owner =
+      access.diagram.ownerId === access.user._id
+        ? access.user
+        : await ctx.db.get(access.diagram.ownerId);
+    if (!owner) return null;
+
+    const ownerPlan = owner.planId ? await ctx.db.get(owner.planId) : null;
+    return {
+      role: access.role,
+      ownerIsPro: isPro(owner, ownerPlan),
+    };
+  },
+});
+
 export const list = query({
   args: {},
   handler: async (ctx) => {
@@ -464,7 +493,9 @@ export const update = mutation({
     await maybeAutoSnapshot(ctx, diagram, user._id);
 
     // Construct patch
-    const patch: any = { updatedAt: Date.now() };
+    const patch: Partial<Doc<"diagrams">> & { updatedAt: number } = {
+      updatedAt: Date.now(),
+    };
     if (args.name) patch.name = args.name;
     if (args.tables) patch.tables = args.tables;
     if (args.relationships) patch.relationships = args.relationships;
