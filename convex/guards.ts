@@ -127,7 +127,7 @@ export async function requireDiagramRole(
   const user = await requireSignedIn(ctx);
 
   const diagram = await ctx.db.get(diagramId);
-  if (!diagram) throw new ConvexError("Diagram not found.");
+  if (!diagram || diagram.isDeleted) throw new ConvexError("Diagram not found.");
 
   if (diagram.ownerId === user._id) {
     const role: DiagramRole = "owner";

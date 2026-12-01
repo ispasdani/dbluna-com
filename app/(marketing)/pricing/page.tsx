@@ -5,9 +5,9 @@ import { FAQs } from "@/components/marketing-sections/faq";
 import { getProPlanId } from "@/lib/billing/pro-plan";
 
 export const metadata = {
-  title: "Pricing – dbluna",
+  title: "Pricing",
   description:
-    "Simple, transparent pricing. Start free and upgrade when you need the full canvas, imports, and cloud sync.",
+    "Simple, transparent pricing. Design locally for free with the full visual canvas and DBML editor, and upgrade to Pro for unlimited schemas, cloud sync, collaboration, database imports, and Luna AI.",
 };
 
 export default async function PricingPage() {

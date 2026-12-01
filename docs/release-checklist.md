@@ -1,7 +1,7 @@
 # DBLuna Release Readiness Checklist
 
-Audit date: 2026-11-29  
-Last updated against `main` (`30cca46`)
+Audit date: 2026-12-01  
+Last updated against `main` (`b067eeb` + pre-release fixes)
 
 ---
 
@@ -25,6 +25,7 @@ Last updated against `main` (`30cca46`)
   - Contact page (`app/(marketing)/contact/page.tsx`): displays placeholder emails and a visible disclaimer: *"These addresses are placeholders. Replace them with real inboxes before this page goes live."*
   - Legal pages (`privacy-policy`, `terms-of-service`, `cookie-policy`): contain unfilled `[Company Legal Name]`, `[Registered Business Address]`, `[describe your refund policy]`, `[Governing Law / Country]`, `[Hosting provider, e.g. Vercel]`, `[privacy@dbluna.com]`, `[legal@dbluna.com]`, plus visible draft disclaimers.
   - Privacy Policy sub-processor omission: `app/(marketing)/privacy-policy/page.tsx` does not disclose **Google (Gemini API)** as a sub-processor, even though `POST` in `app/api/ai-chat/route.ts` sends users' full DBML schemas and chat history to Google.
+  - Cookie Policy inaccuracy: `app/(marketing)/cookie-policy/page.tsx` claims marketing pages set no cookies, while `<ClerkProvider>` is mounted at root `app/layout.tsx` across all pages.
   - FAQ CTAs (`components/marketing-sections/faq.tsx`): `"Read Docs"` has no `href` or `onClick` (dead button), and `"Contact Us"` points to `mailto:support@example.com`.
 
 - [ ] **Production environment & billing not yet provisioned or E2E-verified**
@@ -49,9 +50,16 @@ Last updated against `main` (`30cca46`)
   - Updated `DiagramPage` and `useCloudAutoSave` so `viewer` collaborators and lapsed-owner cloud diagrams lock both canvas and Code-tab editing (and never fire doomed autosave pushes on camera pan/zoom), while Free `editor`/`admin` collaborators on an active-Pro owner's cloud diagram get full canvas, Code-tab, and side-panel editing matching `requireProDiagramEditor`.
   - Updated `TopNavbar`, `CanvasFloatingToolbar`, `UpgradeToast`, `MyDiagramsDialog`, and `HistoryDialog` with role-aware view-only messaging and per-diagram controls instead of prompting viewers to buy Pro.
 
-- [ ] **Marketing copy & pricing contradictions**
-  - [x] Updated `constants/pricing.tsx`, `constants/faq.ts`, and `app/(marketing)/terms-of-service/page.tsx` for the no-login local Free tier (`5` diagrams, `20` tables, full local visual canvas + exports + share links) and removed unimplemented `Export to PDF`, `AI credits purchase`, and `Workspaces` claims.
-  - [ ] `components/marketing-sections/pricing.tsx` still advertises `"Save 20%"` for `$100` yearly vs `$10` monthly (actually `16.7%` off `$120`) and renders `$100 /seat` without `/year`.
+- [x] **Out-of-order Clerk billing webhooks & soft-deleted diagram guards**
+  - `convex/http.ts` (`applyPlanUpdate`) now returns `503` when `applySubscriptionEvent` reports `"no-user"`, allowing Clerk/Svix to retry if `subscription.*` / `subscriptionItem.*` arrives before `user.created` commits.
+  - Enforced `diagram.isDeleted` in `requireDiagramRole` (`convex/guards.ts`), `diagrams.getMyRole` (`convex/diagrams.ts`), and `diagramInvites.accept` (`convex/diagramInvites.ts`) so soft-deleted diagrams cannot be mutated or joined.
+
+- [x] **Navigation, account billing portal, marketing copy & pricing fixes**
+  - Updated `constants/pricing.tsx`, `constants/faq.ts`, and `app/(marketing)/terms-of-service/page.tsx` for the no-login local Free tier (`5` diagrams, `20` tables, full local visual canvas + exports + share links) and removed unimplemented `Export to PDF`, `AI credits purchase`, and `Workspaces` claims.
+  - Updated `components/marketing-sections/pricing.tsx` to show accurate `"Save 17%"` (`$100`/yr vs `$10`/mo) and render `/month` vs `/year` instead of `/seat`.
+  - Updated `components/marketing-general/footer.tsx` so `"Sign In"` opens Clerk's sign-in modal when signed out (and shows `"Open Editor"` when signed in) instead of navigating anonymously to `/d`.
+  - Updated `components/diagram-sections/top-navbar/user-menu.tsx` so Pro users' `"Manage plan"` opens Clerk's `UserProfile` billing view (`<UserButton.Action open="billing" />`) instead of linking to `/pricing`.
+  - Removed stale `"simulate queries"` copy in `components/marketing-sections/hero.tsx`, updated `app/(marketing)/pricing/page.tsx` meta description, and removed duplicated `| DBLuna` suffixes across `pricing`, `blog`, `contact`, `privacy-policy`, `terms-of-service`, and `cookie-policy` `<title>` metadata.
 
 - [ ] **React Rules-of-Hooks violation & ESLint failures**
   - [x] Fixed `components/marketing-sections/how-it-works/skeletons.tsx` by extracting `ScrollingDeployCard` so `useTransform` is no longer called inside `.map(...)`.
@@ -82,6 +90,6 @@ Last updated against `main` (`30cca46`)
 
 ## 4. What's Already Solid
 
-- **Tests & TypeScript**: **28 test files / 326 unit tests** pass across parsers, round-tripping, schema search, reporting handoff, subscription rules, user profile sync, SSRF network guard, member permissions, and AI credit economics; `npx tsc --noEmit` passes with 0 errors.
+- **Tests & TypeScript**: **29 test files / 342 unit tests** pass across parsers, round-tripping, schema search, reporting handoff, subscription rules, user profile sync, SSRF network guard, diagram capabilities, member permissions, and AI credit economics; `npx tsc --noEmit` passes with 0 errors.
 - **AI Chat cost controls**: `lib/ai-credits.ts`, `convex/aiSpend.ts`, and `app/api/ai-chat/route.ts` implement atomic reservation/settlement, per-user rate limiting, body/token ceilings, and a global spend circuit breaker.
-- **Transactional billing & sync**: `applySubscriptionEvent` handles out-of-order Clerk billing webhooks transactionally, and `diagrams.update` enforces optimistic locking (`CONFLICT`).
+- **Transactional billing & sync**: `applySubscriptionEvent` handles out-of-order Clerk billing webhooks transactionally (with `503` retry before user creation), and `diagrams.update` enforces optimistic locking (`CONFLICT`).

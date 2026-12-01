@@ -18,8 +18,9 @@ export const Hero = () => {
       </Heading>
 
       <SubHeading className="mx-auto mt-6 max-w-lg">
-        Draw database flows, write DSL, simulate queries, and create
-        documentation fast. Designed for developers and data-driven teams.
+        Design schemas visually, write DBML in two-way sync, import live
+        databases, and generate documentation fast. Built for developers and
+        data-driven teams.
       </SubHeading>
 
       <div className="mt-6 flex items-center gap-4">

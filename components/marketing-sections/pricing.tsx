@@ -31,7 +31,7 @@ export const Pricing = ({ proPlanId }: { proPlanId?: string | null }) => {
     {
       title: "Yearly",
       value: "yearly",
-      badge: "Save 20%",
+      badge: "Save 17%",
     },
   ];
 
@@ -93,7 +93,9 @@ export const Pricing = ({ proPlanId }: { proPlanId?: string | null }) => {
                         activeTier === "monthly" ? tier.monthly : tier.yearly
                       }
                     />
-                    <span className="ml-2 text-sm font-normal">/seat</span>
+                    <span className="ml-2 text-sm font-normal">
+                      {activeTier === "monthly" ? "/month" : "/year"}
+                    </span>
                   </>
                 )}
               </span>

@@ -1,4 +1,11 @@
 import Link from "next/link";
+import {
+  ClerkLoaded,
+  ClerkLoading,
+  SignInButton,
+  SignedIn,
+  SignedOut,
+} from "@clerk/nextjs";
 import { Button } from "./button";
 import { Container } from "./container";
 import { SubHeading } from "./subHeading";
@@ -26,13 +33,6 @@ export const Footer = () => {
   ];
 
   const company = [
-    {
-      // /sign-in isn't a rendered route (Clerk-hosted). /d bounces a
-      // logged-out visitor to Clerk sign-in and returns them to a diagram;
-      // a logged-in visitor lands straight in one.
-      title: "Sign In",
-      href: "/d",
-    },
     {
       title: "About",
       href: "/about",
@@ -73,9 +73,7 @@ export const Footer = () => {
           <SubHeading as="p" className="mt-4 max-w-lg text-left">
             Design, document, and share database schemas visually or in DBML
           </SubHeading>
-          {/* /d is the real entry point: proxy.ts bounces a logged-out
-              visitor to Clerk sign-up/in and returns them here, where a
-              diagram is auto-created (see app/(diagram)/d/page.tsx). */}
+          {/* /d opens the local-first editor immediately (with or without an account). */}
           <Button className="mt-4 mb-8 lg:mb-0" as={Link} href="/d">
             Open editor
           </Button>
@@ -94,6 +92,31 @@ export const Footer = () => {
         </div>
         <div className="col-span-1 mb-4 flex flex-col gap-2 md:col-span-1 md:mb-0">
           <p className="text-sm font-medium text-gray-600">Company</p>
+          <ClerkLoading>
+            <span className="text-footer-link my-2 text-sm font-medium">
+              Sign In
+            </span>
+          </ClerkLoading>
+          <ClerkLoaded>
+            <SignedOut>
+              <SignInButton mode="modal" forceRedirectUrl="/d">
+                <button
+                  type="button"
+                  className="text-footer-link my-2 cursor-pointer text-left text-sm font-medium"
+                >
+                  Sign In
+                </button>
+              </SignInButton>
+            </SignedOut>
+            <SignedIn>
+              <Link
+                href="/d"
+                className="text-footer-link my-2 text-sm font-medium"
+              >
+                Open Editor
+              </Link>
+            </SignedIn>
+          </ClerkLoaded>
           {company.map((item) => (
             <Link
               href={item.href}
@@ -123,7 +146,7 @@ export const Footer = () => {
             className="mt-2 text-left text-sm md:text-sm lg:text-sm"
           >
             Questions about DBLuna, or interested in an Enterprise plan? Reach
-            out and we'll get back to you.
+            out and we&apos;ll get back to you.
           </SubHeading>
           <Button className="mt-4" as={Link} href="/contact">
             Contact us

@@ -4,6 +4,7 @@ import { httpRouter } from "convex/server";
 import { Webhook } from "svix";
 import { internal } from "./_generated/api";
 import { httpAction, type ActionCtx } from "./_generated/server";
+import { shouldRetryMissingUserSubscriptionEvent } from "../lib/subscription-rules";
 
 const http = httpRouter();
 
@@ -86,7 +87,7 @@ http.route({
         const current = items.find((item) => item.status === "active") ?? items[0];
         if (!current) return new Response(null, { status: 200 });
 
-        await applyPlanUpdate(ctx, {
+        return await applyPlanUpdate(ctx, {
           clerkId,
           status: current.status,
           planSlug: current.plan?.slug,
@@ -94,8 +95,6 @@ http.route({
           periodStart: current.period_start,
           periodEnd: current.period_end,
         });
-
-        return new Response(null, { status: 200 });
       }
 
       case "subscriptionItem.active":
@@ -108,15 +107,13 @@ http.route({
         const clerkId = data.payer?.user_id;
         if (!clerkId) return new Response(null, { status: 200 });
 
-        await applyPlanUpdate(ctx, {
+        return await applyPlanUpdate(ctx, {
           clerkId,
           status: data.status,
           planSlug: data.plan?.slug,
           periodStart: data.period_start,
           periodEnd: data.period_end,
         });
-
-        return new Response(null, { status: 200 });
       }
 
       case "user.deleted": {
@@ -143,9 +140,9 @@ export default http;
 /**
  * Shared by the subscription.* and subscriptionItem.* webhook cases: resolves
  * the Convex plan row for a Clerk plan slug (if any) and patches the user's
- * subscription fields. Swallows "user not found" — Clerk billing events can
- * arrive before the corresponding user.created webhook has been processed,
- * and retrying indefinitely wouldn't help since there's nothing to patch yet.
+ * subscription fields. If the Clerk user hasn't been synced via user.created
+ * yet, returns 503 so Clerk/Svix retries once the user row lands instead of
+ * silently dropping a paid subscription event.
  */
 async function applyPlanUpdate(
   ctx: ActionCtx,
@@ -157,7 +154,7 @@ async function applyPlanUpdate(
     periodStart?: number;
     periodEnd?: number | null;
   }
-) {
+): Promise<Response> {
   // Resolving the plan row is the only thing that has to happen out here —
   // it's a lookup, not a decision, and it can't go stale in a way that
   // matters. Everything that reads the user's current state and decides what
@@ -178,7 +175,7 @@ async function applyPlanUpdate(
     : null;
 
   try {
-    await ctx.runMutation(internal.users.applySubscriptionEvent, {
+    const result = await ctx.runMutation(internal.users.applySubscriptionEvent, {
       clerkId: args.clerkId,
       planId: plan?._id,
       planSlug: args.planSlug ?? undefined,
@@ -187,8 +184,24 @@ async function applyPlanUpdate(
       periodStart: args.periodStart,
       periodEnd: args.periodEnd ?? undefined,
     });
+
+    if (
+      !result.applied &&
+      result.reason === "no-user" &&
+      shouldRetryMissingUserSubscriptionEvent({
+        planSlug: args.planSlug,
+        status: args.status,
+        periodEnd: args.periodEnd,
+      })
+    ) {
+      return new Response("User not synced yet", { status: 503 });
+    }
+
+    return new Response(null, { status: 200 });
   } catch (err) {
-    if (err instanceof ConvexError) return;
+    if (err instanceof ConvexError) {
+      return new Response(null, { status: 200 });
+    }
     throw err;
   }
 }

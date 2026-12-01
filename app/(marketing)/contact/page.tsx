@@ -5,7 +5,7 @@ import { SubHeading } from "@/components/marketing-general/subHeading";
 import { LegalPlaceholder } from "@/components/marketing-general/legal";
 
 export const metadata: Metadata = {
-  title: "Contact | DBLuna",
+  title: "Contact",
 };
 
 export default function ContactPage() {

@@ -255,7 +255,7 @@ export const getMyRole = query({
     if (!user) return null;
 
     const diagram = await ctx.db.get(args.diagramId);
-    if (!diagram) return null;
+    if (!diagram || diagram.isDeleted) return null;
     if (diagram.ownerId === user._id) return "owner" as const;
 
     const member = await ctx.db

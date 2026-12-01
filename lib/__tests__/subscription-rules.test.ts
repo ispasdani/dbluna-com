@@ -5,6 +5,7 @@ import {
   isPaidPlanSlug,
   resolveSubscriptionStatus,
   shouldApplyPlanUpdate,
+  shouldRetryMissingUserSubscriptionEvent,
 } from "@/lib/subscription-rules";
 
 const NOW = Date.parse("2026-09-20T12:00:00.000Z");
@@ -217,5 +218,34 @@ describe("isPaidPlanSlug", () => {
     expect(isPaidPlanSlug("free")).toBe(false);
     expect(isPaidPlanSlug(undefined)).toBe(false);
     expect(isPaidPlanSlug(null)).toBe(false);
+  });
+});
+
+describe("shouldRetryMissingUserSubscriptionEvent", () => {
+  it("retries active Pro or Enterprise events arriving before user.created", () => {
+    expect(
+      shouldRetryMissingUserSubscriptionEvent({ planSlug: "pro", status: "active" })
+    ).toBe(true);
+    expect(
+      shouldRetryMissingUserSubscriptionEvent({ planSlug: "enterprise", status: "ACTIVE" })
+    ).toBe(true);
+  });
+
+  it("does not retry default Free-plan signup events", () => {
+    expect(
+      shouldRetryMissingUserSubscriptionEvent({ planSlug: "free", status: "active" })
+    ).toBe(false);
+  });
+
+  it("does not retry cancellations or ended items arriving after user.deleted", () => {
+    for (const status of ["canceled", "cancelled", "ended", "abandoned", "past_due", "incomplete"]) {
+      expect(
+        shouldRetryMissingUserSubscriptionEvent({
+          planSlug: "pro",
+          status,
+          periodEnd: IN_A_WEEK,
+        })
+      ).toBe(false);
+    }
   });
 });

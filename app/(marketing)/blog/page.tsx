@@ -11,7 +11,7 @@ import { JsonLd } from "@/components/seo/json-ld";
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://dbluna.com";
 
 export const metadata: Metadata = {
-  title: "Blog – DBLuna",
+  title: "Blog",
   description:
     "Database design guides, DBML tutorials, ER diagram explainers, and best practices for teams who build data-driven applications.",
   alternates: {
@@ -20,14 +20,14 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     url: `${SITE_URL}/blog`,
-    title: "Blog – DBLuna",
+    title: "Blog | DBLuna",
     description:
       "Database design guides, DBML tutorials, ER diagram explainers, and best practices for teams who build data-driven applications.",
     siteName: "DBLuna",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Blog – DBLuna",
+    title: "Blog | DBLuna",
     description:
       "Database design guides, DBML tutorials, ER diagram explainers, and best practices for teams who build data-driven applications.",
   },

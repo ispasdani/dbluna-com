@@ -435,7 +435,7 @@ export const applySubscriptionEvent = internalMutation({
       .unique();
 
     // Billing events can legitimately arrive before user.created has been
-    // processed. Nothing to patch yet, and retrying wouldn't help.
+    // processed. Returning "no-user" lets http.ts respond with 503 so Svix retries once user.created commits.
     if (!user) return { applied: false, reason: "no-user" as const };
 
     const currentPlan = user.planId ? await ctx.db.get(user.planId) : null;

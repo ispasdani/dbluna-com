@@ -135,6 +135,12 @@ export const accept = mutation({
     if (invite.expiresAt <= Date.now()) {
       throw new ConvexError("This invite has expired.");
     }
+
+    const diagram = await ctx.db.get(invite.diagramId);
+    if (!diagram || diagram.isDeleted) {
+      throw new ConvexError("This diagram is no longer available.");
+    }
+
     if (user.email.trim().toLowerCase() !== invite.invitedEmail) {
       throw new ConvexError(
         "This invite was sent to a different email address than the one you're signed in with."

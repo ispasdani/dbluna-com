@@ -2,7 +2,7 @@
 
 import { SignInButton, SignedIn, SignedOut, UserButton } from "@clerk/nextjs";
 import { useConvexAuth, useQuery } from "convex/react";
-import { Sparkles } from "lucide-react";
+import { CreditCard, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/convex/_generated/api";
 
@@ -36,20 +36,28 @@ export function UserMenu() {
   return (
     <>
       <SignedIn>
-        <UserButton appearance={appearance}>
+        <UserButton appearance={appearance} userProfileProps={{ appearance }}>
           <UserButton.MenuItems>
-            <UserButton.Link
-              label={isPro ? "Manage plan" : "Upgrade to Pro"}
-              href="/pricing"
-              labelIcon={<Sparkles className="w-4 h-4" />}
-            />
+            {isPro ? (
+              <UserButton.Action
+                label="Manage plan"
+                labelIcon={<CreditCard className="w-4 h-4" />}
+                open="billing"
+              />
+            ) : (
+              <UserButton.Link
+                label="Upgrade to Pro"
+                href="/pricing"
+                labelIcon={<Sparkles className="w-4 h-4" />}
+              />
+            )}
           </UserButton.MenuItems>
         </UserButton>
       </SignedIn>
       <SignedOut>
-        {/* Unreachable on /d/[id] — proxy.ts protects that route — but this is
-            the guard for when the navbar gets reused somewhere public. Modal
-            rather than a link to /sign-in, since no such page exists yet. */}
+        {/* Shown on /d/[id] for anonymous Free-tier visitors so they can sign in
+            or create an account without leaving their local diagram. Modal
+            rather than a link to /sign-in, since no standalone sign-in page exists. */}
         <SignInButton mode="modal">
           <Button size="sm" variant="outline" className="cursor-pointer">
             Sign in

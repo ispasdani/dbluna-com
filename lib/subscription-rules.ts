@@ -177,3 +177,20 @@ export function shouldApplyPlanUpdate(
 
   return true;
 }
+
+/**
+ * Whether the webhook handler should return 503 (triggering Svix retry) when a
+ * subscription event arrives for a Clerk user whose Convex `users` row doesn't
+ * exist yet.
+ *
+ * Only active paid-plan events need retrying (covering signup + immediate Pro
+ * checkout where `subscription.*` beats `user.created`). Free-plan signup
+ * events (`user.created` already assigns Free) and deactivation events arriving
+ * after `user.deleted` return `false` (`200 OK`) so Svix never enters retry
+ * loops or trips endpoint failure alerts on normal signups and account deletions.
+ */
+export function shouldRetryMissingUserSubscriptionEvent(
+  event: IncomingSubscriptionEvent
+): boolean {
+  return isPaidPlanSlug(event.planSlug) && ACCESS_STATUSES.has(normalizeStatus(event.status));
+}

@@ -7,7 +7,7 @@ import {
 } from "@/components/marketing-general/legal";
 
 export const metadata: Metadata = {
-  title: "Terms of Service | DBLuna",
+  title: "Terms of Service",
 };
 
 export default function TermsOfServicePage() {

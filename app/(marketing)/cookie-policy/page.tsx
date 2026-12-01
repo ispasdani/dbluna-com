@@ -7,7 +7,7 @@ import {
 } from "@/components/marketing-general/legal";
 
 export const metadata: Metadata = {
-  title: "Cookie Policy | DBLuna",
+  title: "Cookie Policy",
 };
 
 export default function CookiePolicyPage() {
