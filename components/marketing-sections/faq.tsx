@@ -10,10 +10,8 @@ import { SubHeading } from "../marketing-general/subHeading";
 import { Button } from "../marketing-general/button";
 import { DivideX } from "../marketing-general/divideX";
 
-const ChevronDownIcon = (
-  props: React.SVGProps<SVGSVGElement> & { rotated?: boolean },
-) => {
-  const { rotated, className, ...rest } = props;
+const ChevronDownIcon = (props: React.SVGProps<SVGSVGElement>) => {
+  const { className, ...rest } = props;
   return (
     <svg
       width="16"
@@ -55,8 +53,8 @@ export const FAQs = () => {
       </SectionHeading>
 
       <SubHeading as="p" className="mx-auto mt-6 max-w-lg px-2">
-        Find all your doubts and questions in one place. Still couldn't find
-        what you're looking for?
+        Find all your doubts and questions in one place. Still couldn&apos;t find
+        what you&apos;re looking for?
       </SubHeading>
       <div className="mt-8 mb-12 flex w-full flex-col justify-center gap-4 px-4 sm:flex-row">
         <Button variant="primary" className="w-full sm:w-auto">

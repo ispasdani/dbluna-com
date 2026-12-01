@@ -22,7 +22,7 @@ export interface ParsedColumn {
   unique: boolean;
   not_null: boolean;
   increment: boolean;
-  dbdefault?: { value: any };
+  dbdefault?: { value: string | number | boolean };
   defaultExpression?: string;
   computedExpression?: string;
   description?: string;
@@ -104,8 +104,59 @@ export type SchemaSourceFormat =
   | "oracle"
   | "snowflake";
 
+export interface RawDbmlEndpoint {
+  tableName?: string;
+  schemaName?: string | null;
+  fieldNames?: string[];
+  relation?: string;
+  fields?: Array<{
+    name?: string;
+    table?: { name?: string; schema?: { name?: string } };
+  }>;
+}
+
+export interface RawDbmlRef {
+  name?: string | null;
+  onDelete?: string;
+  onUpdate?: string;
+  endpoints?: RawDbmlEndpoint[];
+}
+
+export interface RawDbmlTableGroup {
+  id: number;
+  name: string;
+  tables?: Array<{
+    tableName?: string;
+    name?: string;
+    schemaName?: string;
+    schema?: { name?: string };
+  }>;
+}
+
+export interface RawDbmlTable extends ParsedTable {
+  token?: {
+    start?: { offset?: number };
+    end?: { offset?: number };
+  };
+}
+
+export interface RawDbmlSchema {
+  name?: string;
+  tables?: RawDbmlTable[];
+  enums?: ParsedEnum[];
+  tableGroups?: RawDbmlTableGroup[];
+  refs?: RawDbmlRef[];
+}
+
+export interface RawDbmlDatabase {
+  name?: string;
+  note?: string | { value?: string };
+  databaseType?: string;
+  schemas?: RawDbmlSchema[];
+}
+
 export interface ParsedDbmlResult {
-  raw: any; // the full database AST from @dbml/core
+  raw: RawDbmlDatabase; // the full database AST from @dbml/core
   project: ParsedProject | null;
   tables: ParsedTable[];
   enums: ParsedEnum[];
@@ -214,7 +265,7 @@ export const parseSchemaSource = (
   // @dbml/core flattens the `Project { ... }` block onto the database root as
   // `name` / `databaseType` / `note` (there is no `db.project`). `note` may be
   // a bare string or a `{ value }` object depending on version.
-  const db = database as any;
+  const db = database as unknown as RawDbmlDatabase;
   if (db.name || db.note || db.databaseType) {
     const note = typeof db.note === "string" ? db.note : db.note?.value;
     project = {
@@ -226,11 +277,16 @@ export const parseSchemaSource = (
 
   // ── Tables (flattened across all schemas) ─────────
   const tables: ParsedTable[] = [];
-  if (database.schemas) {
-    database.schemas.forEach((schema: any) => {
+  if (db.schemas) {
+    db.schemas.forEach((schema) => {
       if (schema.tables) {
-        schema.tables.forEach((t: any) => {
-          if (format === "dbml" && schema.name === "public" && typeof t.token?.start?.offset === "number") {
+        schema.tables.forEach((t) => {
+          if (
+            format === "dbml" &&
+            schema.name === "public" &&
+            typeof t.token?.start?.offset === "number" &&
+            typeof t.token?.end?.offset === "number"
+          ) {
             const declaration = source.slice(t.token.start.offset, t.token.end.offset);
             t.explicitDefaultSchema = /^Table\s+(?:"public"|public)\s*\./i.test(declaration);
           }
@@ -242,10 +298,10 @@ export const parseSchemaSource = (
 
   // ── Enums (flattened across all schemas) ──────────
   const enums: ParsedEnum[] = [];
-  if (database.schemas) {
-    database.schemas.forEach((schema: any) => {
+  if (db.schemas) {
+    db.schemas.forEach((schema) => {
       if (schema.enums) {
-        schema.enums.forEach((e: any) => {
+        schema.enums.forEach((e) => {
           enums.push(e);
         });
       }
@@ -254,17 +310,17 @@ export const parseSchemaSource = (
 
   // ── TableGroups ───────────────────────────────────
   const tableGroups: ParsedTableGroup[] = [];
-  if (database.schemas) {
-    database.schemas.forEach((schema: any) => {
+  if (db.schemas) {
+    db.schemas.forEach((schema) => {
       if (schema.tableGroups) {
-        schema.tableGroups.forEach((tg: any) => {
+        schema.tableGroups.forEach((tg) => {
           tableGroups.push({
             id: tg.id,
             name: tg.name,
             // @dbml/core resolves group members to Table objects, so the
             // schema lives on `t.schema.name` (not `t.schemaName`).
-            tables: (tg.tables || []).map((t: any) => ({
-              tableName: t.tableName || t.name,
+            tables: (tg.tables || []).map((t) => ({
+              tableName: t.tableName || t.name || "",
               schemaName: t.schemaName || t.schema?.name,
             })),
           });
@@ -275,19 +331,21 @@ export const parseSchemaSource = (
 
   // ── Refs / relationships (flattened across all schemas) ───
   const refs: ParsedRef[] = [];
-  if (database.schemas) {
-    database.schemas.forEach((schema: any) => {
+  if (db.schemas) {
+    db.schemas.forEach((schema) => {
       if (schema.refs) {
-        schema.refs.forEach((r: any) => {
+        schema.refs.forEach((r) => {
           const endpoints: ParsedRefEndpoint[] = (r.endpoints || []).map(
-            (e: any) => ({
-              tableName: e.tableName ?? e.fields?.[0]?.table?.name,
+            (e) => ({
+              tableName: e.tableName ?? e.fields?.[0]?.table?.name ?? "",
               schemaName:
                 e.schemaName ?? e.fields?.[0]?.table?.schema?.name ?? null,
               fieldNames:
                 e.fieldNames && e.fieldNames.length
                   ? e.fieldNames
-                  : (e.fields || []).map((f: any) => f?.name).filter(Boolean),
+                  : (e.fields || [])
+                      .map((f) => f?.name)
+                      .filter((name): name is string => Boolean(name)),
               relation: e.relation === "*" ? "*" : "1",
             }),
           );
@@ -308,7 +366,7 @@ export const parseSchemaSource = (
   }
 
   return {
-    raw: database,
+    raw: db,
     project,
     tables,
     enums,

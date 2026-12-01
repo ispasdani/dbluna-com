@@ -176,7 +176,7 @@ describe("DBML round-trip: relationships & notes", () => {
     );
 
     expect(dbml).toContain(`Ref: "orders"."user_id" > "users"."id"`);
-    const refCount = (parsed.raw.schemas as any[]).reduce(
+    const refCount = (parsed.raw.schemas ?? []).reduce(
       (n, s) => n + (s.refs?.length ?? 0),
       0,
     );

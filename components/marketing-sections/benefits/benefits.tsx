@@ -85,13 +85,13 @@ export const Benefits = () => {
       </div>
       <div className="mt-20 grid grid-cols-1 gap-4 md:grid-cols-3">
         <div className="grid grid-cols-1 gap-4">
-          {benefits.slice(0, 3).map((benefit, index) => (
+          {benefits.slice(0, 3).map((benefit) => (
             <Card key={benefit.title} {...benefit} />
           ))}
         </div>
         <MiddleCard />
         <div className="grid grid-cols-1 gap-4">
-          {benefits.slice(3, 6).map((benefit, index) => (
+          {benefits.slice(3, 6).map((benefit) => (
             <Card key={benefit.title} {...benefit} />
           ))}
         </div>
@@ -133,17 +133,18 @@ const WINDOW_LINK: SceneLinkDef = {
   manyDir: 1,
 };
 
+const WINDOW_TEXTS = [
+  "Schema exported",
+  "Table created",
+  "Relationship added",
+  "Docs generated",
+];
+
 const MiddleCard = () => {
-  const texts = [
-    "Schema exported",
-    "Table created",
-    "Relationship added",
-    "Docs generated",
-  ];
   const [activeText, setActiveText] = useState(0);
   useEffect(() => {
     const interval = setInterval(() => {
-      setActiveText((prev) => (prev + 1) % texts.length);
+      setActiveText((prev) => (prev + 1) % WINDOW_TEXTS.length);
     }, 4000);
     return () => clearInterval(interval);
   }, []);
@@ -197,7 +198,7 @@ const MiddleCard = () => {
                 transition={{ duration: 0.3 }}
               >
                 <BellIcon className="size-3" />
-                <motion.span key={activeText}>{texts[activeText]}</motion.span>
+                <motion.span key={activeText}>{WINDOW_TEXTS[activeText]}</motion.span>
               </motion.div>
             </AnimatePresence>
           </div>

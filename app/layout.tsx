@@ -36,9 +36,15 @@ export const metadata: Metadata = {
     openGraph: {
         siteName: "DBLuna",
         type: "website",
+        title: "DBLuna — Visual Database Schema Design & DBML Documentation",
+        description:
+            "Design, document, and share database schemas visually or in DBML. Visual canvas, two-way code editor, and multi-format import/export.",
     },
     twitter: {
         card: "summary_large_image",
+        title: "DBLuna — Visual Database Schema Design & DBML Documentation",
+        description:
+            "Design, document, and share database schemas visually or in DBML. Visual canvas, two-way code editor, and multi-format import/export.",
     },
 };
 

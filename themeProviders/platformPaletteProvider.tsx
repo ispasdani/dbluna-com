@@ -1,10 +1,31 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 export type PlatformPalette = "default" | "dark";
 
 const VALID_PALETTES: PlatformPalette[] = ["default", "dark"];
+
+const subscribeNoop = () => () => {};
+const getClientMounted = () => true;
+const getServerMounted = () => false;
+
+function readInitialPalette(): PlatformPalette {
+  if (typeof window === "undefined") return "default";
+  try {
+    const stored = window.localStorage.getItem("diagram-palette") as PlatformPalette | null;
+    return stored && VALID_PALETTES.includes(stored) ? stored : "default";
+  } catch {
+    return "default";
+  }
+}
 
 type Ctx = {
   palette: PlatformPalette;
@@ -15,21 +36,18 @@ type Ctx = {
 const PaletteContext = createContext<Ctx | null>(null);
 
 export function PlatformPaletteProvider({ children }: { children: React.ReactNode }) {
-  const [palette, setPalette] = useState<PlatformPalette>("default");
-  const [mounted, setMounted] = useState(false);
+  const [palette, setPalette] = useState<PlatformPalette>(readInitialPalette);
+  const mounted = useSyncExternalStore(subscribeNoop, getClientMounted, getServerMounted);
 
   useEffect(() => {
-    const stored = window.localStorage.getItem("diagram-palette") as PlatformPalette | null;
-    if (stored && VALID_PALETTES.includes(stored)) setPalette(stored);
-    setMounted(true);
-  }, []);
-
-  useEffect(() => {
-    if (!mounted) return;
     document.documentElement.dataset.palette = palette;
     document.documentElement.classList.toggle("dark", palette === "dark");
-    window.localStorage.setItem("diagram-palette", palette);
-  }, [palette, mounted]);
+    try {
+      window.localStorage.setItem("diagram-palette", palette);
+    } catch {
+      // Ignore storage write errors in restricted browsing modes.
+    }
+  }, [palette]);
 
   const value = useMemo(
     () => ({ palette, setPalette, mounted }),

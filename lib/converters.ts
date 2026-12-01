@@ -52,7 +52,8 @@ export function tablesToMermaid(tables: Table[]): string {
   return `erDiagram\n\n${parts.join("\n\n")}`;
 }
 
-export function mermaidToTables(mermaidCode: string): Table[] {
+export function mermaidToTables(_mermaidCode: string): Table[] {
+  void _mermaidCode;
   // Parsing Mermaid is complex.
   // For now, we return existing tables or null to indicate "Not Supported"
   // If we return null/undefined, the caller should know not to update the store.

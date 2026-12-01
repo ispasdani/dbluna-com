@@ -25,13 +25,6 @@ import {
   TextToWorkflowBuilderSkeleton,
 } from "./skeletons";
 
-type Tab = {
-  title: string;
-  description: string;
-  icon: React.FC<React.SVGProps<SVGSVGElement>>;
-  id: string;
-};
-
 export const Features = () => {
   return (
     <Container className="border-divide border-x">
@@ -52,7 +45,7 @@ export const Features = () => {
               <CardTitle>AI Schema Generator</CardTitle>
             </div>
             <CardDescription>
-              Describe what you're building in plain English and get a
+              Describe what you&apos;re building in plain English and get a
               ready-to-edit starter schema in seconds. No prompt engineering
               required.
             </CardDescription>
@@ -130,7 +123,7 @@ export const Features = () => {
           <Card>
             <div className="flex items-center gap-2">
               <FileJson className="h-6 w-6" />
-              <CardTitle>DBML & JSON Export</CardTitle>
+              <CardTitle>DBML &amp; JSON Export</CardTitle>
             </div>
             <CardDescription>
               Export a full-fidelity DBML or JSON snapshot of your diagram, and

@@ -23,9 +23,7 @@ Last updated against `main` (`b067eeb` + pre-release fixes)
 - [ ] **Unfinished legal, contact, footer, and FAQ placeholders exposed to visitors**
   - Global Footer (`components/marketing-general/footer.tsx`): renders `<LegalPlaceholder>[Add real social links]</LegalPlaceholder>` on every marketing page.
   - Contact page (`app/(marketing)/contact/page.tsx`): displays placeholder emails and a visible disclaimer: *"These addresses are placeholders. Replace them with real inboxes before this page goes live."*
-  - Legal pages (`privacy-policy`, `terms-of-service`, `cookie-policy`): contain unfilled `[Company Legal Name]`, `[Registered Business Address]`, `[describe your refund policy]`, `[Governing Law / Country]`, `[Hosting provider, e.g. Vercel]`, `[privacy@dbluna.com]`, `[legal@dbluna.com]`, plus visible draft disclaimers.
-  - Privacy Policy sub-processor omission: `app/(marketing)/privacy-policy/page.tsx` does not disclose **Google (Gemini API)** as a sub-processor, even though `POST` in `app/api/ai-chat/route.ts` sends users' full DBML schemas and chat history to Google.
-  - Cookie Policy inaccuracy: `app/(marketing)/cookie-policy/page.tsx` claims marketing pages set no cookies, while `<ClerkProvider>` is mounted at root `app/layout.tsx` across all pages.
+  - Legal pages (`privacy-policy`, `terms-of-service`, `cookie-policy`): contain unfilled `[Company Legal Name]`, `[Registered Business Address]`, `[describe your refund policy]`, `[Governing Law / Country]`, `[Hosting provider, e.g. Vercel]`, `[privacy@dbluna.com]`, `[legal@dbluna.com]`, plus visible draft disclaimers. *(Note: Google Gemini API sub-processor disclosure and Clerk session cookie wording have now been updated.)*
   - FAQ CTAs (`components/marketing-sections/faq.tsx`): `"Read Docs"` has no `href` or `onClick` (dead button), and `"Contact Us"` points to `mailto:support@example.com`.
 
 - [ ] **Production environment & billing not yet provisioned or E2E-verified**
@@ -61,9 +59,9 @@ Last updated against `main` (`b067eeb` + pre-release fixes)
   - Updated `components/diagram-sections/top-navbar/user-menu.tsx` so Pro users' `"Manage plan"` opens Clerk's `UserProfile` billing view (`<UserButton.Action open="billing" />`) instead of linking to `/pricing`.
   - Removed stale `"simulate queries"` copy in `components/marketing-sections/hero.tsx`, updated `app/(marketing)/pricing/page.tsx` meta description, and removed duplicated `| DBLuna` suffixes across `pricing`, `blog`, `contact`, `privacy-policy`, `terms-of-service`, and `cookie-policy` `<title>` metadata.
 
-- [ ] **React Rules-of-Hooks violation & ESLint failures**
-  - [x] Fixed `components/marketing-sections/how-it-works/skeletons.tsx` by extracting `ScrollingDeployCard` so `useTransform` is no longer called inside `.map(...)`.
-  - [ ] Remaining repo-wide `npm run lint` warnings/errors across untouched marketing/theme files.
+- [x] **React Rules-of-Hooks violation & ESLint failures**
+  - Fixed `components/marketing-sections/how-it-works/skeletons.tsx` by extracting `ScrollingDeployCard` so `useTransform` is no longer called inside `.map(...)`.
+  - Resolved all 98 repo-wide ESLint errors & warnings (`0 errors, 0 warnings` on `npm run lint`), including `react-hooks/set-state-in-effect` in `CodeEditor`, `PlatformPaletteProvider`, and `RelationshipDiagram`, strict AST typing in `dsl-parser.ts` / `docs-markdown.ts` / docs views, and JSX entity escaping across marketing & legal pages.
 
 ---
 
@@ -78,13 +76,13 @@ Last updated against `main` (`b067eeb` + pre-release fixes)
   - Deleted `lib/debug-selection.ts` and `lib/debug-profiler.tsx` and disconnected all `?debug=1` profiler/logging hooks across `DiagramPage`, `CanvasStage`, `TableNode`, `TablesPanel`, `TopNavbar`, `TabLauncherBar`, `useCloudReconciliation`, and `useCanvasStore`.
   - Verified `convex/devBilling.ts` exposes only `internalMutation`/`internalQuery` functions (unreachable from any client).
 
-- [ ] **Metadata, assets, CI & repo hygiene**
+- [x] **Metadata, assets, CI & repo hygiene**
   - [x] `README.md` rewritten and old planning docs archived under `docs/archive/` *(Completed in `594e107`)*
   - [x] `to-be-deleted/` and `graphify-out/` removed from git *(Completed in `72590a4`)*
-  - [ ] `package.json` is still version `0.1.0`.
-  - [ ] `public/` still contains starter `next.svg`/`vercel.svg`/`globe.svg`/`file.svg`/`window.svg` and has no OpenGraph / Twitter preview image for `app/layout.tsx`.
-  - [ ] No CI pipeline exists (no `.github/` workflows to run tests, typecheck, lint, or builds).
-  - [ ] Review whether investor/financial documents in `docs/business/` (`financial-model.xlsx`, `investor-pitch.pptx`) should remain tracked in this repository.
+  - [x] `package.json` bumped to version `1.0.0` and added `npm run typecheck` (`next typegen && tsc --noEmit`).
+  - [x] Removed unused starter SVGs (`next.svg`, `vercel.svg`, `globe.svg`, `file.svg`, `window.svg`) from `public/` and added branded 1200×630 OpenGraph & Twitter preview image routes (`app/opengraph-image.tsx` & `app/twitter-image.tsx`) plus `app/layout.tsx` social metadata.
+  - [x] Added GitHub Actions CI workflow (`.github/workflows/ci.yml`) running `npm run typecheck`, `npm run lint`, and `npm test` on pushes and PRs to `main`.
+  - [x] Reviewed `docs/business/` (`financial-model.xlsx`, `investor-pitch.pptx`) — intentionally kept tracked in private repository for now.
 
 ---
 

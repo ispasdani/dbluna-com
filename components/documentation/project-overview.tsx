@@ -35,7 +35,7 @@ function TableIndexRow({ table, onSelect }: { table: ParsedTable; onSelect: (id:
     const fieldCount = table.fields?.length ?? 0;
     const pkCount = table.fields?.filter((f) => f.pk).length ?? 0;
     const uniqueCount = table.fields?.filter((f) => f.unique && !f.pk).length ?? 0;
-    const note = table.note?.value ?? (table.note as any as string) ?? null;
+    const note = typeof table.note === "string" ? table.note : table.note?.value ?? null;
 
     return (
         <tr
@@ -93,7 +93,7 @@ export const ProjectOverview = () => {
         const raw = parsedDbml?.raw;
         if (!raw) return 0;
         if (raw.schemas) {
-            raw.schemas.forEach((s: any) => {
+            raw.schemas.forEach((s) => {
                 if (s.refs) count += s.refs.length;
             });
         }

@@ -5,13 +5,19 @@ import styles from "./docs.module.scss";
 import ReactMarkdown from "react-markdown";
 import { Tag } from "lucide-react";
 import { useDocumentationStore } from "@/store/useDocumentationStore";
+import type { ParsedEnumValue } from "@/lib/parser/dsl-parser";
+
+function extractNote(note?: { value: string } | string): string | null {
+  if (!note) return null;
+  return typeof note === "string" ? note : note.value ?? null;
+}
 
 export const EnumDocView = () => {
   const { enums, selectedEnumId } = useDocumentationStore();
   const enumItem = enums.find((e) => e.id === selectedEnumId) ?? null;
   if (!enumItem) return null;
 
-  const note = enumItem.note?.value ?? (enumItem.note as any as string) ?? null;
+  const note = extractNote(enumItem.note);
 
   return (
     <div className="space-y-6">
@@ -54,9 +60,8 @@ export const EnumDocView = () => {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {enumItem.values.map((v: any, idx: number) => {
-              const valueNote =
-                v.note?.value ?? (v.note as any as string) ?? null;
+            {enumItem.values.map((v: ParsedEnumValue, idx: number) => {
+              const valueNote = extractNote(v.note);
               return (
                 <tr
                   key={idx}

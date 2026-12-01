@@ -1,8 +1,13 @@
 "use client";
 
-import { useMemo, useRef, useState, useCallback, useEffect } from "react";
+import { useMemo, useRef, useCallback } from "react";
 import dagre from "@dagrejs/dagre";
 import { useDocumentationStore } from "@/store/useDocumentationStore";
+import type {
+  ParsedDbmlResult,
+  ParsedTable,
+  RawDbmlRef,
+} from "@/lib/parser/dsl-parser";
 
 // ─── Types ──────────────────────────────────────────────────────────────────────
 
@@ -43,19 +48,19 @@ function calcNodeHeight(fieldCount: number) {
   return NODE_HEADER_H + fieldCount * NODE_FIELD_H + NODE_PADDING_BOTTOM;
 }
 
-function buildGraph(table: any, parsedDbml: any, tables: any[]) {
+function buildGraph(table: ParsedTable, parsedDbml: ParsedDbmlResult) {
   // 1. Collect all refs involving our table
   const raw = parsedDbml.raw;
-  let allRefs: any[] = [];
+  const allRefs: RawDbmlRef[] = [];
   if (raw.schemas) {
-    raw.schemas.forEach((s: any) => {
+    raw.schemas.forEach((s) => {
       if (s.refs) allRefs.push(...s.refs);
     });
   }
 
-  const relevantRefs = allRefs.filter((r: any) => {
+  const relevantRefs = allRefs.filter((r) => {
     const eps = r.endpoints || [];
-    return eps.some((ep: any) => ep.tableName === table.name);
+    return eps.some((ep) => ep.tableName === table.name);
   });
 
   if (relevantRefs.length === 0) return null;
@@ -67,29 +72,34 @@ function buildGraph(table: any, parsedDbml: any, tables: any[]) {
   // Always add the active table
   const activeFields: string[] = [];
 
-  relevantRefs.forEach((ref: any, idx: number) => {
+  relevantRefs.forEach((ref, idx: number) => {
     const eps = ref.endpoints || [];
     if (eps.length < 2) return;
 
     const ep1 = eps[0];
     const ep2 = eps[1];
+    if (!ep1.tableName || !ep2.tableName) return;
 
     // The "other" table
     const otherEp = ep1.tableName === table.name ? ep2 : ep1;
     const thisEp = ep1.tableName === table.name ? ep1 : ep2;
+    const otherTableName = otherEp.tableName;
+    if (!otherTableName) return;
 
     // Track linked fields for the active table
-    if (!activeFields.includes(thisEp.fieldNames?.[0])) {
-      activeFields.push(thisEp.fieldNames?.[0]);
+    const thisField = thisEp.fieldNames?.[0];
+    if (thisField && !activeFields.includes(thisField)) {
+      activeFields.push(thisField);
     }
 
     // Create the other node if needed
-    if (!nodeMap.has(otherEp.tableName)) {
-      const otherTable = tables.find((t) => t.name === otherEp.tableName);
-      const linkedFields = [otherEp.fieldNames?.[0]].filter(Boolean);
-      nodeMap.set(otherEp.tableName, {
-        id: otherEp.tableName,
-        label: otherEp.tableName,
+    if (!nodeMap.has(otherTableName)) {
+      const linkedFields = [otherEp.fieldNames?.[0]].filter(
+        (f): f is string => Boolean(f),
+      );
+      nodeMap.set(otherTableName, {
+        id: otherTableName,
+        label: otherTableName,
         isActive: false,
         fields: linkedFields,
         width: NODE_WIDTH,
@@ -99,7 +109,7 @@ function buildGraph(table: any, parsedDbml: any, tables: any[]) {
       });
     } else {
       // Add additional fields
-      const existing = nodeMap.get(otherEp.tableName)!;
+      const existing = nodeMap.get(otherTableName)!;
       const f = otherEp.fieldNames?.[0];
       if (f && !existing.fields.includes(f)) {
         existing.fields.push(f);
@@ -236,8 +246,6 @@ function EdgePath({
       }
     }
   }
-
-  const edgeId = `edge-anim-${edge.id}`;
 
   return (
     <g>
@@ -407,27 +415,24 @@ function NodeRect({
 
 // ─── Main Component ─────────────────────────────────────────────────────────────
 
-export const RelationshipDiagram = ({ table }: { table: any }) => {
+export const RelationshipDiagram = ({ table }: { table: ParsedTable | null }) => {
   const { parsedDbml, tables, setSelectedTableId } = useDocumentationStore();
   const containerRef = useRef<HTMLDivElement>(null);
-  const [viewBox, setViewBox] = useState("0 0 800 400");
 
   const graph = useMemo(() => {
     if (!table || !parsedDbml) return null;
-    return buildGraph(table, parsedDbml, tables);
-  }, [table, parsedDbml, tables]);
+    return buildGraph(table, parsedDbml);
+  }, [table, parsedDbml]);
 
-  // Calculate viewBox based on computed layout
-  useEffect(() => {
-    if (!graph) return;
-    const { nodes } = graph;
-    if (nodes.length === 0) return;
+  // Derive viewBox synchronously from the computed layout
+  const viewBox = useMemo(() => {
+    if (!graph || graph.nodes.length === 0) return "0 0 800 400";
 
-    let minX = Infinity,
-      minY = Infinity,
-      maxX = -Infinity,
-      maxY = -Infinity;
-    nodes.forEach((n) => {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    graph.nodes.forEach((n) => {
       minX = Math.min(minX, n.x);
       minY = Math.min(minY, n.y);
       maxX = Math.max(maxX, n.x + n.width);
@@ -437,7 +442,7 @@ export const RelationshipDiagram = ({ table }: { table: any }) => {
     const padding = 40;
     const w = maxX - minX + padding * 2;
     const h = maxY - minY + padding * 2;
-    setViewBox(`${minX - padding} ${minY - padding} ${w} ${h}`);
+    return `${minX - padding} ${minY - padding} ${w} ${h}`;
   }, [graph]);
 
   const handleNodeClick = useCallback(

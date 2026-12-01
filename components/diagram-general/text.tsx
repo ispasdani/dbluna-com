@@ -89,7 +89,7 @@ export function Text({
 
   if (href) {
     return (
-      <Link href={href} className={computed} onClick={onClick as any}>
+      <Link href={href} className={computed} onClick={onClick as React.MouseEventHandler<HTMLAnchorElement> | undefined}>
         {children}
       </Link>
     );

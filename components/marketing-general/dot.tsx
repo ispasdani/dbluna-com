@@ -3,7 +3,6 @@
 import { cn } from "@/lib/utils";
 import { useState, useEffect, useRef } from "react";
 import { motion } from "motion/react";
-import { useTheme } from "next-themes";
 
 export const Dot = ({
   top,
@@ -18,9 +17,6 @@ export const Dot = ({
 }) => {
   const [isNearMouse, setIsNearMouse] = useState(false);
   const dotRef = useRef<HTMLDivElement>(null);
-
-  // (Optional) if you actually need theme; otherwise remove this line.
-  const { theme } = useTheme();
 
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {

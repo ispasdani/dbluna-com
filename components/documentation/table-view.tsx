@@ -87,7 +87,7 @@ export const TableDocView = ({ table }: { table: ParsedTable }) => {
                                                             </div>
                                                         )}
                                                         <div className="grid gap-1.5">
-                                                            {matchedEnum.values.map((v: any, idx: number) => (
+                                                            {matchedEnum.values.map((v, idx: number) => (
                                                                 <div key={idx} className="group/enum flex items-start space-x-2 text-[11px]">
                                                                     <div className="mt-1 size-1 rounded-full bg-emerald-500 shrink-0" />
                                                                     <div className="flex flex-col">

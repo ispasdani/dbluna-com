@@ -103,10 +103,7 @@ function SidebarFolder({ name, icon: Icon, tables, selectedTableId, onSelect, ac
                     ? <ChevronDown className="w-3 h-3 shrink-0 opacity-60" />
                     : <ChevronRight className="w-3 h-3 shrink-0 opacity-60" />
                 }
-                {isOpen
-                    ? <FolderOpen className={cn("w-3.5 h-3.5 shrink-0", accentColor)} />
-                    : <Folder className="w-3.5 h-3.5 shrink-0 opacity-60" />
-                }
+                <FolderIcon className={cn("w-3.5 h-3.5 shrink-0", isOpen ? accentColor : "opacity-60")} />
                 <span className="truncate uppercase tracking-wider text-[10px]">{name}</span>
                 <span className="ml-auto text-[10px] text-muted-foreground/60 tabular-nums">{tables.length}</span>
             </button>

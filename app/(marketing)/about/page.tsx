@@ -127,8 +127,8 @@ export default function AboutPage() {
           Built for people who ship data
         </SectionHeading>
         <SubHeading as="p" className="mx-auto mt-6 max-w-lg px-2">
-          And for anyone who has ever joined a project and had to ask "wait, how
-          are these tables related again?"
+          And for anyone who has ever joined a project and had to ask &ldquo;wait, how
+          are these tables related again?&rdquo;
         </SubHeading>
       </Container>
       <DivideX />

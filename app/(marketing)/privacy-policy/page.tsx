@@ -17,7 +17,7 @@ export default function PrivacyPolicyPage() {
       <DivideX />
       <LegalPage title="Privacy Policy" lastUpdated="August 5, 2026">
         <p>
-          This Privacy Policy explains what personal data DBLuna ("we," "us")
+          This Privacy Policy explains what personal data DBLuna (&ldquo;we,&rdquo; &ldquo;us&rdquo;)
           collects, why we collect it, and the rights you have over it. It
           applies to dbluna.com and the DBLuna application.
         </p>
@@ -50,9 +50,15 @@ export default function PrivacyPolicyPage() {
               <>
                 <strong>Diagram content.</strong> By default, your diagrams are
                 stored locally in your browser and never leave your device. If
-                you opt in to cloud sync, that diagram's content is also stored
+                you opt in to cloud sync, that diagram&apos;s content is also stored
                 on our servers (via Convex) so you can access it from another
                 device.
+              </>,
+              <>
+                <strong>AI assistant prompts.</strong> If you use Luna AI (Pro),
+                your prompt, chat history, and the current diagram&apos;s DBML schema
+                are sent to Google&apos;s Gemini API to generate schema edits and
+                replies.
               </>,
               <>
                 <strong>Database import credentials.</strong> If you import a
@@ -87,8 +93,8 @@ export default function PrivacyPolicyPage() {
 
         <LegalSection title="4. Who we share data with">
           <p>
-            We share data only with the service providers ("sub-processors")
-            that run DBLuna's infrastructure, and only to the extent needed to
+            We share data only with the service providers (&ldquo;sub-processors&rdquo;)
+            that run DBLuna&apos;s infrastructure, and only to the extent needed to
             provide the service:
           </p>
           <LegalList
@@ -99,6 +105,10 @@ export default function PrivacyPolicyPage() {
               <>
                 <strong>Convex</strong>, for cloud-synced diagram storage and
                 our backend database.
+              </>,
+              <>
+                <strong>Google (Gemini API)</strong>, to process optional Luna
+                AI schema assistant requests for Pro subscribers.
               </>,
               <LegalPlaceholder key="hosting">
                 [Hosting provider, e.g. Vercel]
@@ -124,7 +134,7 @@ export default function PrivacyPolicyPage() {
 
         <LegalSection title="6. Your rights">
           <p>
-            If you're in the European Economic Area, the UK, or another
+            If you&apos;re in the European Economic Area, the UK, or another
             jurisdiction with similar protections, you have the right to:
           </p>
           <LegalList
@@ -163,8 +173,8 @@ export default function PrivacyPolicyPage() {
 
         <LegalSection title="9. Changes to this policy">
           <p>
-            We may update this policy from time to time. We'll update the "Last
-            updated" date above when we do, and post material changes on this
+            We may update this policy from time to time. We&apos;ll update the &ldquo;Last
+            updated&rdquo; date above when we do, and post material changes on this
             page.
           </p>
         </LegalSection>
@@ -181,7 +191,7 @@ export default function PrivacyPolicyPage() {
         </LegalSection>
 
         <p className="text-xs text-gray-400 dark:text-neutral-600">
-          This page is a starting point grounded in how DBLuna's product
+          This page is a starting point grounded in how DBLuna&apos;s product
           actually works, not legal advice. Have it reviewed by a qualified
           lawyer, and fill in the{" "}
           <LegalPlaceholder>highlighted placeholders</LegalPlaceholder> with

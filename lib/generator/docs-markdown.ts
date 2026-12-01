@@ -22,17 +22,30 @@ interface DocRef {
 // Pull relationships out of the raw @dbml/core AST. Endpoint[0] is the "many"
 // side as authored (`Ref: orders.user_id > users.id`).
 function extractRefs(parsed: ParsedDbmlResult): DocRef[] {
-  const raw = parsed.raw as any;
+  const raw = parsed.raw;
   const refs: DocRef[] = [];
-  const qualified = (name: string, schema?: string) => schema && (schema !== "public" || parsed.tables.some(table => table.name === name && table.explicitDefaultSchema)) ? `${schema}.${name}` : name;
-  (raw?.schemas ?? []).forEach((schema: any) => {
-    (schema.refs ?? []).forEach((ref: any) => {
+  const qualified = (name: string, schema?: string | null) =>
+    schema &&
+    (schema !== "public" ||
+      parsed.tables.some(
+        (table) => table.name === name && table.explicitDefaultSchema,
+      ))
+      ? `${schema}.${name}`
+      : name;
+  (raw?.schemas ?? []).forEach((schema) => {
+    (schema.refs ?? []).forEach((ref) => {
       const [from, to] = ref.endpoints ?? [];
-      if (!from || !to) return;
+      if (!from?.tableName || !to?.tableName) return;
       refs.push({
-        fromTable: qualified(from.tableName, from.schemaName ?? from.fields?.[0]?.table?.schema?.name),
+        fromTable: qualified(
+          from.tableName,
+          from.schemaName ?? from.fields?.[0]?.table?.schema?.name,
+        ),
         fromFields: from.fieldNames ?? [],
-        toTable: qualified(to.tableName, to.schemaName ?? to.fields?.[0]?.table?.schema?.name),
+        toTable: qualified(
+          to.tableName,
+          to.schemaName ?? to.fields?.[0]?.table?.schema?.name,
+        ),
         toFields: to.fieldNames ?? [],
         onUpdate: ref.onUpdate,
         onDelete: ref.onDelete,

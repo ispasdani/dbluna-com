@@ -19,165 +19,7 @@ type Tab = {
   description: string;
   icon: React.FC<React.SVGProps<SVGSVGElement>>;
   id: string;
-};
-
-export const HowItWorks = () => {
-  const tabs = [
-    {
-      title: "Design Visually or with Code",
-      description:
-        "Drag-and-drop interface for visual thinkers or write in SQL/DBML for code lovers. Switch between modes seamlessly.",
-      icon: FirstIcon,
-      id: "workflow",
-      skeleton: <DesignYourWorkflowSkeleton />,
-    },
-    {
-      title: "Generate Documentation Instantly",
-      description:
-        "Create professional database documentation that your whole team can understand.",
-      icon: SecondIcon,
-      id: "tools",
-      skeleton: <ConnectYourTooklsSkeleton />,
-    },
-    {
-      title: "Sandbox & Validate Workflows",
-      description:
-        "Real-time schema validation catches issues like missing primary keys or type mismatches. Test your table structures and relationships before committing to production.",
-      icon: ThirdIcon,
-      id: "deploy",
-      skeleton: <DeployAndScaleSkeleton />,
-    },
-  ];
-
-  const [activeTab, setActiveTab] = useState(tabs[0]);
-
-  const DURATION = 8000;
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const currentIndex = tabs.findIndex((tab) => tab.id === activeTab.id);
-      const nextIndex = (currentIndex + 1) % tabs.length;
-      setActiveTab(tabs[nextIndex]);
-    }, DURATION);
-
-    return () => clearInterval(interval);
-  }, [activeTab]);
-  return (
-    <Container className="border-divide border-x">
-      <div className="flex flex-col items-center pt-16">
-        <Badge text="How it works" />
-        <SectionHeading className="mt-4">
-          Built for humans, not just AI
-        </SectionHeading>
-
-        <SubHeading as="p" className="mx-auto mt-6 max-w-lg">
-          Remember when designing databases meant thinking clearly, not
-          prompting endlessly? We bring back that clarity. Designed for
-          developers and data analysts who value control and precision.
-        </SubHeading>
-        {/* Desktop Tabs */}
-        <div className="border-divide divide-divide mt-16 hidden w-full grid-cols-2 divide-x border-t lg:grid">
-          <div className="divide-divide divide-y">
-            {tabs.map((tab) => (
-              <button
-                key={tab.title}
-                className="group relative flex w-full flex-col items-start overflow-hidden px-12 py-8 hover:bg-gray-100 dark:hover:bg-neutral-800"
-                onClick={() => setActiveTab(tab)}
-              >
-                {tab.id === activeTab.id && (
-                  <Canvas activeTab={tab} duration={2500} />
-                )}
-                {tab.id === activeTab.id && <Loader duration={DURATION} />}
-                <div
-                  className={cn(
-                    "text-charcoal-700 relative z-20 flex items-center gap-2 font-medium dark:text-neutral-100",
-                    activeTab.id !== tab.id && "group-hover:text-brand",
-                  )}
-                >
-                  <tab.icon className="shrink-0" /> {tab.title}
-                </div>
-                <p
-                  className={cn(
-                    "relative z-20 mt-2 text-left text-sm text-gray-600 dark:text-neutral-300",
-                    activeTab.id === tab.id && "text-charcoal-700",
-                  )}
-                >
-                  {tab.description}
-                </p>
-              </button>
-            ))}
-          </div>
-          <div className="relative h-full max-h-92.5 overflow-hidden bg-[radial-gradient(var(--color-dots)_1px,transparent_1px)] mask-r-from-90% mask-l-from-90% mask-radial-from-20% [background-size:10px_10px]">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={activeTab.id}
-                className="absolute inset-0"
-                initial={{ filter: "blur(10px)", opacity: 0 }}
-                animate={{ filter: "blur(0px)", opacity: 1 }}
-                exit={{ filter: "blur(10px)", opacity: 0 }}
-                transition={{ duration: 0.5 }}
-              >
-                {activeTab.skeleton}
-              </motion.div>
-            </AnimatePresence>
-          </div>
-        </div>
-        {/* Mobile Tabs */}
-        <div className="divide-divide border-divide mt-16 flex w-full flex-col divide-y overflow-hidden border-t lg:hidden">
-          {tabs.map((tab, index) => (
-            <div
-              key={tab.title + "mobile"}
-              className="group relative flex w-full flex-col items-start overflow-hidden px-4 py-4 md:px-12 md:py-8"
-            >
-              <div className="text-charcoal-700 relative z-20 flex items-center gap-2 font-medium dark:text-neutral-100">
-                <tab.icon className="shrink-0" /> {tab.title}
-              </div>
-              <p className="relative z-20 mt-2 text-left text-sm text-gray-600 dark:text-neutral-300">
-                {tab.description}
-              </p>
-              <div className="relative mx-auto h-80 w-full overflow-hidden mask-t-from-90% mask-r-from-90% mask-b-from-90% mask-l-from-90% sm:h-80 sm:w-160">
-                {tab.skeleton}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </Container>
-  );
-};
-
-const Loader = ({ duration = 2500 }: { duration?: number }) => {
-  return (
-    <motion.div
-      className="bg-brand absolute inset-x-0 bottom-0 z-30 h-0.5 w-full rounded-full"
-      initial={{ width: 0 }}
-      animate={{ width: "100%" }}
-      transition={{ duration: duration / 1000 }}
-    />
-  );
-};
-
-const Canvas = ({
-  activeTab,
-  duration,
-}: {
-  activeTab: Tab;
-  duration: number;
-}) => {
-  return (
-    <>
-      <div className="absolute inset-x-0 z-20 h-full w-full bg-white mask-t-from-50% dark:bg-neutral-900" />
-      <PixelatedCanvas
-        key={activeTab.id}
-        isActive={true}
-        fillColor="var(--color-canvas)"
-        backgroundColor="var(--color-canvas-fill)"
-        size={2.5}
-        duration={duration}
-        className="absolute inset-0 scale-[1.01] opacity-20"
-      />
-    </>
-  );
+  skeleton: React.ReactNode;
 };
 
 const FirstIcon = (props: React.SVGProps<SVGSVGElement>) => {
@@ -303,5 +145,165 @@ export const ThirdIcon = (props: React.SVGProps<SVGSVGElement>) => {
         strokeLinejoin="round"
       />
     </svg>
+  );
+};
+
+const TABS: Tab[] = [
+  {
+    title: "Design Visually or with Code",
+    description:
+      "Drag-and-drop interface for visual thinkers or write in SQL/DBML for code lovers. Switch between modes seamlessly.",
+    icon: FirstIcon,
+    id: "workflow",
+    skeleton: <DesignYourWorkflowSkeleton />,
+  },
+  {
+    title: "Generate Documentation Instantly",
+    description:
+      "Create professional database documentation that your whole team can understand.",
+    icon: SecondIcon,
+    id: "tools",
+    skeleton: <ConnectYourTooklsSkeleton />,
+  },
+  {
+    title: "Sandbox & Validate Workflows",
+    description:
+      "Real-time schema validation catches issues like missing primary keys or type mismatches. Test your table structures and relationships before committing to production.",
+    icon: ThirdIcon,
+    id: "deploy",
+    skeleton: <DeployAndScaleSkeleton />,
+  },
+];
+
+const DURATION = 8000;
+
+export const HowItWorks = () => {
+  const [activeTab, setActiveTab] = useState(TABS[0]);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const currentIndex = TABS.findIndex((tab) => tab.id === activeTab.id);
+      const nextIndex = (currentIndex + 1) % TABS.length;
+      setActiveTab(TABS[nextIndex]);
+    }, DURATION);
+
+    return () => clearInterval(interval);
+  }, [activeTab]);
+
+  return (
+    <Container className="border-divide border-x">
+      <div className="flex flex-col items-center pt-16">
+        <Badge text="How it works" />
+        <SectionHeading className="mt-4">
+          Built for humans, not just AI
+        </SectionHeading>
+
+        <SubHeading as="p" className="mx-auto mt-6 max-w-lg">
+          Remember when designing databases meant thinking clearly, not
+          prompting endlessly? We bring back that clarity. Designed for
+          developers and data analysts who value control and precision.
+        </SubHeading>
+        {/* Desktop Tabs */}
+        <div className="border-divide divide-divide mt-16 hidden w-full grid-cols-2 divide-x border-t lg:grid">
+          <div className="divide-divide divide-y">
+            {TABS.map((tab) => (
+              <button
+                key={tab.title}
+                className="group relative flex w-full flex-col items-start overflow-hidden px-12 py-8 hover:bg-gray-100 dark:hover:bg-neutral-800"
+                onClick={() => setActiveTab(tab)}
+              >
+                {tab.id === activeTab.id && (
+                  <Canvas activeTab={tab} duration={2500} />
+                )}
+                {tab.id === activeTab.id && <Loader duration={DURATION} />}
+                <div
+                  className={cn(
+                    "text-charcoal-700 relative z-20 flex items-center gap-2 font-medium dark:text-neutral-100",
+                    activeTab.id !== tab.id && "group-hover:text-brand",
+                  )}
+                >
+                  <tab.icon className="shrink-0" /> {tab.title}
+                </div>
+                <p
+                  className={cn(
+                    "relative z-20 mt-2 text-left text-sm text-gray-600 dark:text-neutral-300",
+                    activeTab.id === tab.id && "text-charcoal-700",
+                  )}
+                >
+                  {tab.description}
+                </p>
+              </button>
+            ))}
+          </div>
+          <div className="relative h-full max-h-92.5 overflow-hidden bg-[radial-gradient(var(--color-dots)_1px,transparent_1px)] mask-r-from-90% mask-l-from-90% mask-radial-from-20% [background-size:10px_10px]">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeTab.id}
+                className="absolute inset-0"
+                initial={{ filter: "blur(10px)", opacity: 0 }}
+                animate={{ filter: "blur(0px)", opacity: 1 }}
+                exit={{ filter: "blur(10px)", opacity: 0 }}
+                transition={{ duration: 0.5 }}
+              >
+                {activeTab.skeleton}
+              </motion.div>
+            </AnimatePresence>
+          </div>
+        </div>
+        {/* Mobile Tabs */}
+        <div className="divide-divide border-divide mt-16 flex w-full flex-col divide-y overflow-hidden border-t lg:hidden">
+          {TABS.map((tab) => (
+            <div
+              key={tab.title + "mobile"}
+              className="group relative flex w-full flex-col items-start overflow-hidden px-4 py-4 md:px-12 md:py-8"
+            >
+              <div className="text-charcoal-700 relative z-20 flex items-center gap-2 font-medium dark:text-neutral-100">
+                <tab.icon className="shrink-0" /> {tab.title}
+              </div>
+              <p className="relative z-20 mt-2 text-left text-sm text-gray-600 dark:text-neutral-300">
+                {tab.description}
+              </p>
+              <div className="relative mx-auto h-80 w-full overflow-hidden mask-t-from-90% mask-r-from-90% mask-b-from-90% mask-l-from-90% sm:h-80 sm:w-160">
+                {tab.skeleton}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </Container>
+  );
+};
+
+const Loader = ({ duration = 2500 }: { duration?: number }) => {
+  return (
+    <motion.div
+      className="bg-brand absolute inset-x-0 bottom-0 z-30 h-0.5 w-full rounded-full"
+      initial={{ width: 0 }}
+      animate={{ width: "100%" }}
+      transition={{ duration: duration / 1000 }}
+    />
+  );
+};
+
+const Canvas = ({
+  activeTab,
+  duration,
+}: {
+  activeTab: Tab;
+  duration: number;
+}) => {
+  return (
+    <>
+      <div className="absolute inset-x-0 z-20 h-full w-full bg-white mask-t-from-50% dark:bg-neutral-900" />
+      <PixelatedCanvas
+        key={activeTab.id}
+        isActive={true}
+        fillColor="var(--color-canvas)"
+        backgroundColor="var(--color-canvas-fill)"
+        size={2.5}
+        duration={duration}
+        className="absolute inset-0 scale-[1.01] opacity-20"
+      />
+    </>
   );
 };

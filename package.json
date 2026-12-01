@@ -1,11 +1,12 @@
 {
   "name": "dbluna-com",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint",
     "test": "vitest run",
     "test:watch": "vitest"

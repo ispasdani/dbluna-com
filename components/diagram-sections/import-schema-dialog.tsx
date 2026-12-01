@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import {
   useCanvasStore,
   Table as CanvasTable,
+  Relationship as CanvasRelationship,
   TABLE_COLORS,
 } from "@/store/useCanvasStore";
 import {
@@ -183,12 +184,19 @@ function layoutTables(
   });
 }
 
-function layoutAndImport(tables: CanvasTable[], relationships?: any[]) {
+type ImportRelationshipInput =
+  | CanvasRelationship
+  | { sourceId: string; targetId: string };
+
+function layoutAndImport(
+  tables: CanvasTable[],
+  relationships?: ImportRelationshipInput[],
+) {
   const positioned = layoutTables(tables, relationships);
 
   useCanvasStore.setState((s) => {
-    const newRelationships = (relationships ?? []).map((r) => {
-      if (r.sourceTableId) return r; // already a valid store relationship
+    const newRelationships: CanvasRelationship[] = (relationships ?? []).map((r) => {
+      if ("sourceTableId" in r) return r; // already a valid store relationship
       return {
         id: crypto.randomUUID(),
         name: "",
@@ -466,7 +474,12 @@ function DbConnectionTab({ engine }: { engine: DbEngine }) {
         isNotNull?: boolean;
       }[];
     }[];
-    relationships: any[];
+    relationships: {
+      sourceTable: string;
+      sourceCol: string;
+      targetTable: string;
+      targetCol: string;
+    }[];
   }>({ tables: [], relationships: [] });
 
   const handleField = (key: keyof DbConnectionForm, value: string) => {
@@ -525,11 +538,12 @@ function DbConnectionTab({ engine }: { engine: DbEngine }) {
 
       // Store for import via ref (stable across renders)
       pendingDataRef.current = { tables: rawTables, relationships };
-    } catch (err: any) {
+    } catch (err: unknown) {
       setStatus("error");
       setMessage(
-        err?.message ??
-          "Connection failed. Check your credentials and try again.",
+        err instanceof Error && err.message
+          ? err.message
+          : "Connection failed. Check your credentials and try again.",
       );
     }
   };
@@ -558,7 +572,7 @@ function DbConnectionTab({ engine }: { engine: DbEngine }) {
 
     const tableMap = new Map(canvasTables.map((t) => [t.name, t]));
     const canvasRelationships = relationships
-      .map((r: any) => {
+      .map((r): CanvasRelationship | null => {
         const sTbl = tableMap.get(r.sourceTable);
         const tTbl = tableMap.get(r.targetTable);
         if (!sTbl || !tTbl) return null;
@@ -578,7 +592,7 @@ function DbConnectionTab({ engine }: { engine: DbEngine }) {
           onDelete: "No action",
         };
       })
-      .filter(Boolean);
+      .filter((r): r is CanvasRelationship => r !== null);
 
     layoutAndImport(canvasTables, canvasRelationships);
     // Keep `success` rather than dropping to `idle`: the preview is cleared on
@@ -955,10 +969,12 @@ function BacpacImportTab() {
       );
 
       pendingDataRef.current = { tables: rawTables, relationships, objects: result.objects };
-    } catch (err: any) {
+    } catch (err: unknown) {
       setStatus("error");
       setMessage(
-        err?.message ?? "Failed to parse BACPAC. Check the file and try again.",
+        err instanceof Error && err.message
+          ? err.message
+          : "Failed to parse BACPAC. Check the file and try again.",
       );
     }
   };
@@ -992,7 +1008,7 @@ function BacpacImportTab() {
 
     const tableMap = new Map(canvasTables.map((t) => [t.name, t]));
     const canvasRelationships = relationships
-      .map((r) => {
+      .map((r): CanvasRelationship | null => {
         const sTbl = tableMap.get(r.sourceTable);
         const tTbl = tableMap.get(r.targetTable);
         if (!sTbl || !tTbl) return null;
@@ -1019,7 +1035,7 @@ function BacpacImportTab() {
           onDelete: r.onDelete,
         };
       })
-      .filter(Boolean);
+      .filter((r): r is CanvasRelationship => r !== null);
 
     layoutAndImport(canvasTables, canvasRelationships);
     if (objects.length) {
@@ -1028,7 +1044,8 @@ function BacpacImportTab() {
           [JSON.stringify([view.kind, view.schema, view.name]), view],
         ));
         for (const view of objects) byName.set(JSON.stringify([view.kind, view.schema, view.name]), view);
-        const { sqlServerViews: legacyViews, ...metadata } = project ?? {};
+        const metadata = { ...(project ?? {}) };
+        delete metadata.sqlServerViews;
         return { project: { ...metadata, databaseType: project?.databaseType ?? "SQL Server", sqlServerObjects: [...byName.values()] } };
       });
     }

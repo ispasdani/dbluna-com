@@ -37,15 +37,6 @@ import { useUpgradeToastStore } from "@/store/useUpgradeToastStore";
 import { useCapabilities } from "./capabilities-context";
 import styles from "./code-editor.module.scss";
 
-function useDebounce<T>(value: T, delay: number): T {
-  const [debouncedValue, setDebouncedValue] = useState(value);
-  useEffect(() => {
-    const handler = setTimeout(() => setDebouncedValue(value), delay);
-    return () => clearTimeout(handler);
-  }, [value, delay]);
-  return debouncedValue;
-}
-
 export type EditorLanguage = "dbml" | "json" | "mermaid";
 
 const FORMATS: { id: EditorLanguage; label: string }[] = [
@@ -125,7 +116,7 @@ export function CodeEditor({ readOnly = false }: CodeEditorProps) {
     setProject,
   } = useCanvasStore();
   const { tableCap } = useCapabilities();
-  const [code, setCode] = useState("");
+  const [draftCode, setDraftCode] = useState("");
   const [language, setLanguage] = useState<EditorLanguage>("dbml");
   const [copied, setCopied] = useState(false);
   // Set when a parsed edit would push the table count past the plan cap — the
@@ -133,14 +124,14 @@ export function CodeEditor({ readOnly = false }: CodeEditorProps) {
   // is lost. See docs/archive/plans/free-tier-code-only-editing-plan.md §3.
   const [capError, setCapError] = useState<string | null>(null);
 
-  const debouncedCode = useDebounce(code, 400);
   const isTypingRef = useRef(false);
   const viewRef = useRef<EditorView | null>(null);
   const [problems, setProblems] = useState<Problem[]>([]);
   // Mirrors isTypingRef for rendering: true from a keystroke until the edit
   // reaches the canvas, so the status bar can say "Syncing…" only for the
-  // user's own edits (canvas-driven regeneration also changes `code`).
+  // user's own edits (canvas-driven regeneration also changes `generatedCode`).
   const [isTyping, setIsTyping] = useState(false);
+  const [pending, setPending] = useState(false);
   const [cursor, setCursor] = useState({ line: 1, col: 1 });
   const codeFont = usePanelStyleStore((s) => s.codeFont);
 
@@ -161,156 +152,165 @@ export function CodeEditor({ readOnly = false }: CodeEditorProps) {
     [language],
   );
 
-  // 1. Canvas -> Code (One-way init or update)
-  useEffect(() => {
-    if (isTypingRef.current) return;
-    // Generated code is always valid, so nothing is left to report.
-    setProblems([]);
-
+  // 1. Canvas -> Code (derived synchronously when the user is not actively editing)
+  const generatedCode = useMemo(() => {
     try {
       if (language === "json") {
-        setCode(tablesToJSON(tables));
-      } else if (language === "mermaid") {
-        setCode(tablesToMermaid(tables));
-      } else {
-        // DBML (Default) — shared generator: preserves schema prefixes,
-        // relationships (Ref:), table notes, and the docs metadata
-        // (project note, enums, table groups).
-        setCode(
-          generateDbmlFromCanvas(tables, relationships, {
-            project,
-            enums,
-            tableGroups,
-          }),
-        );
+        return tablesToJSON(tables);
       }
+      if (language === "mermaid") {
+        return tablesToMermaid(tables);
+      }
+      // DBML (Default) — shared generator: preserves schema prefixes,
+      // relationships (Ref:), table notes, and the docs metadata
+      // (project note, enums, table groups).
+      return generateDbmlFromCanvas(tables, relationships, {
+        project,
+        enums,
+        tableGroups,
+      });
     } catch (err) {
       console.error("Failed to generate code", err);
+      return "";
     }
   }, [tables, relationships, enums, tableGroups, project, language]);
 
-  // 2. Code -> Canvas (Parse and Sync)
+  const code = isTyping ? draftCode : generatedCode;
+
+  // 2. Code -> Canvas (Debounced parse and sync)
   useEffect(() => {
-    if (!debouncedCode) {
+    if (!isTyping || !draftCode) {
       return;
     }
 
-    // Block an edit that would push the table count over the plan cap, unless
-    // it's already over (grandfathered / downgraded) and this edit doesn't add
-    // more — so a capped user can still fix columns and delete tables to get
-    // back under, just not add new ones.
-    const overCap = (proposedCount: number) => {
-      const current = useCanvasStore.getState().tables.length;
-      return (
-        tableCap != null && proposedCount > tableCap && proposedCount > current
-      );
-    };
+    const timer = setTimeout(() => {
+      setPending(false);
 
-    try {
-      if (language === "json") {
-        let newTables;
-        try {
-          newTables = jsonToTables(debouncedCode);
-        } catch (err) {
-          setProblems([
-            { message: err instanceof Error ? err.message : "Invalid JSON" },
-          ]);
+      // Block an edit that would push the table count over the plan cap, unless
+      // it's already over (grandfathered / downgraded) and this edit doesn't add
+      // more — so a capped user can still fix columns and delete tables to get
+      // back under, just not add new ones.
+      const overCap = (proposedCount: number) => {
+        const current = useCanvasStore.getState().tables.length;
+        return (
+          tableCap != null && proposedCount > tableCap && proposedCount > current
+        );
+      };
+
+      try {
+        if (language === "json") {
+          let newTables;
+          try {
+            newTables = jsonToTables(draftCode);
+          } catch (err) {
+            setProblems([
+              { message: err instanceof Error ? err.message : "Invalid JSON" },
+            ]);
+            return;
+          }
+          setProblems([]);
+          if (overCap(newTables.length)) {
+            setCapError(
+              `The Free plan is capped at ${tableCap} tables per diagram. This schema defines ${newTables.length} — remove some or upgrade to Pro.`,
+            );
+            return;
+          }
+          setCapError(null);
+          isTypingRef.current = false;
+          setIsTyping(false);
+          setTables(newTables);
+          return;
+        }
+
+        if (language === "mermaid") {
+          // Mermaid is currently one-way (read-only for canvas sync)
+          return;
+        }
+
+        // DBML Parsing (shared parser). Returns null on invalid syntax — the
+        // linter surfaces the errors, so we keep the editor authoritative.
+        const parsed = parseDbml(draftCode);
+        if (!parsed) {
+          setProblems(dbmlProblems(draftCode));
           return;
         }
         setProblems([]);
-        if (overCap(newTables.length)) {
+
+        if (overCap(parsed.tables.length)) {
           setCapError(
-            `The Free plan is capped at ${tableCap} tables per diagram. This schema defines ${newTables.length} — remove some or upgrade to Pro.`,
+            `The Free plan is capped at ${tableCap} tables per diagram. This DBML defines ${parsed.tables.length} — remove some tables or upgrade to Pro.`,
           );
           return;
         }
         setCapError(null);
+
+        // Read tables fresh from the store (not stale closure) to get current positions
+        const currentTables = useCanvasStore.getState().tables;
+
+        // For new tables: position them near the current viewport center
+        const { camera, viewport } = useEditorStore.getState();
+        const viewCenterX = viewport.w / 2;
+        const viewCenterY = viewport.h / 2;
+        const worldCenterX = (viewCenterX - camera.x) / camera.zoom;
+        const worldCenterY = (viewCenterY - camera.y) / camera.zoom;
+
+        // Build the set of enum names from the parse result so `parsedTablesToCanvasTables`
+        // can preserve their casing instead of uppercasing them like primitive types.
+        const knownEnumNames = new Set(
+          parsed.enums.map((e) => e.name.toLowerCase()),
+        );
+
+        const newTables = parsedTablesToCanvasTables(parsed.tables, {
+          existingTables: currentTables,
+          originX: worldCenterX,
+          originY: worldCenterY,
+          knownEnumNames,
+        });
+
+        // Relationships authored as `Ref:` lines, resolved against the tables we
+        // just parsed (so ids line up) and matched to existing relationships by
+        // endpoint so ids/manual names survive the round-trip.
+        const currentRelationships = useCanvasStore.getState().relationships;
+        const newRelationships = parsedRefsToCanvasRelationships(
+          parsed.refs,
+          newTables,
+          currentRelationships,
+        );
+
+        // Documentation metadata authored in the editor (enums, table groups,
+        // project note) is stored on the canvas so it persists and re-generates.
+        // Pass the current values (fresh from the store, same as above) so ids
+        // survive the re-parse instead of being reminted on every keystroke.
+        const meta = parsedToCanvasSchemaMeta(parsed, {
+          existingEnums: useCanvasStore.getState().enums,
+          existingTableGroups: useCanvasStore.getState().tableGroups,
+        });
+
+        // Clear the typing flag BEFORE the store writes so `generatedCode`
+        // takes over seamlessly on the next render.
         isTypingRef.current = false;
         setIsTyping(false);
         setTables(newTables);
-        return;
-      }
-
-      if (language === "mermaid") {
-        // Mermaid is currently one-way (read-only for canvas sync)
-        return;
-      }
-
-      // DBML Parsing (shared parser). Returns null on invalid syntax — the
-      // linter surfaces the errors, so we keep the editor authoritative.
-      const parsed = parseDbml(debouncedCode);
-      if (!parsed) {
-        setProblems(dbmlProblems(debouncedCode));
-        return;
-      }
-      setProblems([]);
-
-      if (overCap(parsed.tables.length)) {
-        setCapError(
-          `The Free plan is capped at ${tableCap} tables per diagram. This DBML defines ${parsed.tables.length} — remove some tables or upgrade to Pro.`,
+        setRelationships(newRelationships);
+        setEnums(meta.enums);
+        setTableGroups(meta.tableGroups);
+        const currentProject = useCanvasStore.getState().project;
+        const sqlServerObjects =
+          currentProject?.sqlServerObjects ?? currentProject?.sqlServerViews;
+        setProject(
+          sqlServerObjects?.length
+            ? { ...meta.project, sqlServerObjects }
+            : meta.project,
         );
-        return;
+      } catch {
+        // Errors are handled by the linter; leave isTypingRef as-is while code is invalid
       }
-      setCapError(null);
+    }, 400);
 
-      // Read tables fresh from the store (not stale closure) to get current positions
-      const currentTables = useCanvasStore.getState().tables;
-
-      // For new tables: position them near the current viewport center
-      const { camera, viewport } = useEditorStore.getState();
-      const viewCenterX = viewport.w / 2;
-      const viewCenterY = viewport.h / 2;
-      const worldCenterX = (viewCenterX - camera.x) / camera.zoom;
-      const worldCenterY = (viewCenterY - camera.y) / camera.zoom;
-
-      // Build the set of enum names from the parse result so `parsedTablesToCanvasTables`
-      // can preserve their casing instead of uppercasing them like primitive types.
-      const knownEnumNames = new Set(
-        parsed.enums.map((e) => e.name.toLowerCase()),
-      );
-
-      const newTables = parsedTablesToCanvasTables(parsed.tables, {
-        existingTables: currentTables,
-        originX: worldCenterX,
-        originY: worldCenterY,
-        knownEnumNames,
-      });
-
-      // Relationships authored as `Ref:` lines, resolved against the tables we
-      // just parsed (so ids line up) and matched to existing relationships by
-      // endpoint so ids/manual names survive the round-trip.
-      const currentRelationships = useCanvasStore.getState().relationships;
-      const newRelationships = parsedRefsToCanvasRelationships(
-        parsed.refs,
-        newTables,
-        currentRelationships,
-      );
-
-      // Documentation metadata authored in the editor (enums, table groups,
-      // project note) is stored on the canvas so it persists and re-generates.
-      // Pass the current values (fresh from the store, same as above) so ids
-      // survive the re-parse instead of being reminted on every keystroke.
-      const meta = parsedToCanvasSchemaMeta(parsed, {
-        existingEnums: useCanvasStore.getState().enums,
-        existingTableGroups: useCanvasStore.getState().tableGroups,
-      });
-
-      // Clear the typing flag BEFORE the store writes so the Canvas->Code effect
-      // doesn't immediately overwrite the editor on the next render.
-      isTypingRef.current = false;
-      setIsTyping(false);
-      setTables(newTables);
-      setRelationships(newRelationships);
-      setEnums(meta.enums);
-      setTableGroups(meta.tableGroups);
-      const project = useCanvasStore.getState().project;
-      const sqlServerObjects = project?.sqlServerObjects ?? project?.sqlServerViews;
-      setProject(sqlServerObjects?.length ? { ...meta.project, sqlServerObjects } : meta.project);
-    } catch (e: any) {
-      // Errors are handled by the linter; leave isTypingRef as-is while code is invalid
-    }
+    return () => clearTimeout(timer);
   }, [
-    debouncedCode,
+    isTyping,
+    draftCode,
     setTables,
     setRelationships,
     setEnums,
@@ -320,12 +320,22 @@ export function CodeEditor({ readOnly = false }: CodeEditorProps) {
     tableCap,
   ]);
 
+  const handleLanguageChange = useCallback((nextLanguage: EditorLanguage) => {
+    isTypingRef.current = false;
+    setIsTyping(false);
+    setPending(false);
+    setProblems([]);
+    setCapError(null);
+    setLanguage(nextLanguage);
+  }, []);
+
   const handleChange = useCallback(
     (val: string) => {
       if (readOnly) return;
       isTypingRef.current = true;
       setIsTyping(true);
-      setCode(val);
+      setPending(true);
+      setDraftCode(val);
     },
     [readOnly],
   );
@@ -405,7 +415,6 @@ export function CodeEditor({ readOnly = false }: CodeEditorProps) {
   };
 
   // What the status bar says about the canvas, most important first.
-  const pending = isTyping && code !== debouncedCode;
   const sync = readOnly
     ? { tone: styles.quiet, label: "Read only" }
     : language === "mermaid"
@@ -435,7 +444,7 @@ export function CodeEditor({ readOnly = false }: CodeEditorProps) {
               key={f.id}
               type="button"
               aria-pressed={language === f.id}
-              onClick={() => setLanguage(f.id)}
+              onClick={() => handleLanguageChange(f.id)}
             >
               {f.label}
             </button>
