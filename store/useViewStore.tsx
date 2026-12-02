@@ -14,6 +14,8 @@ type ViewState = {
   isAiChatOpen: boolean;
   setAiChatOpen: (open: boolean) => void;
   toggleAiChat: () => void;
+  aiChatWidth: number;
+  setAiChatWidth: (w: number) => void;
   
   workspaceMode: 'diagram' | 'docs';
   setWorkspaceMode: (mode: 'diagram' | 'docs') => void;
@@ -35,6 +37,8 @@ export const useViewStore = create<ViewState>((set, get) => ({
   isAiChatOpen: false,
   setAiChatOpen: (open) => set({ isAiChatOpen: open }),
   toggleAiChat: () => set({ isAiChatOpen: !get().isAiChatOpen }),
+  aiChatWidth: 400,
+  setAiChatWidth: (w) => set({ aiChatWidth: clamp(w, 320, 720) }),
 
   workspaceMode: 'diagram',
   setWorkspaceMode: (mode) => set({ workspaceMode: mode }),

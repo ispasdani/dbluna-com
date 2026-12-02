@@ -28,6 +28,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { useCanvasStore } from "@/store/useCanvasStore";
 import { generateDbmlFromCanvas } from "@/lib/generator/dbml-generator";
 import { useUpgradeToastStore } from "@/store/useUpgradeToastStore";
@@ -107,6 +108,8 @@ function ToolAction({ part }: { part: MessagePart }) {
   );
 }
 
+const REMARK_PLUGINS = [remarkGfm];
+
 /** Luna's turn: text parts as markdown, runs of tool calls as one card. */
 function AssistantParts({ parts }: { parts: MessagePart[] }) {
   const blocks: ({ kind: "text"; text: string } | { kind: "tools"; parts: MessagePart[] })[] = [];
@@ -125,7 +128,7 @@ function AssistantParts({ parts }: { parts: MessagePart[] }) {
       {blocks.map((block, i) =>
         block.kind === "text" ? (
           <div key={i} className={styles.prose}>
-            <ReactMarkdown>{block.text}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={REMARK_PLUGINS}>{block.text}</ReactMarkdown>
           </div>
         ) : (
           <div key={i} className={styles.actions}>

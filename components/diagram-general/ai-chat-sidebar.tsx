@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { WandSparkles } from "lucide-react";
 import { useViewStore } from "@/store/useViewStore";
 import { AiChatPanel } from "./ai-chat-panel";
 import styles from "./ai-chat.module.scss";
+
+const DEFAULT_SIDEBAR_WIDTH = 400;
 
 // Floating "Luna AI" button, pinned to the canvas's bottom-right corner just
 // above the minimap. Same glass surface as the floating toolbar.
@@ -38,7 +40,10 @@ interface AiChatSidebarProps {
 export function AiChatSidebar({ readOnly = false }: AiChatSidebarProps) {
   const isOpen = useViewStore((s) => s.isAiChatOpen);
   const setAiChatOpen = useViewStore((s) => s.setAiChatOpen);
+  const aiChatWidth = useViewStore((s) => s.aiChatWidth);
+  const setAiChatWidth = useViewStore((s) => s.setAiChatWidth);
   const [hasOpened, setHasOpened] = useState(isOpen);
+  const [isResizing, setIsResizing] = useState(false);
 
   // Render-time state adjustment (not an effect) — flips once, on first open.
   if (isOpen && !hasOpened) setHasOpened(true);
@@ -55,10 +60,49 @@ export function AiChatSidebar({ readOnly = false }: AiChatSidebarProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  const handleResizeStart = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = aiChatWidth;
+    setIsResizing(true);
+
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      const delta = startX - moveEvent.clientX;
+      setAiChatWidth(startWidth + delta);
+    };
+
+    const onPointerUp = () => {
+      setIsResizing(false);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
+  };
+
   if (!hasOpened) return null;
 
   return (
-    <aside aria-label="Luna AI" inert={!isOpen} data-open={isOpen} className={styles.sidebar}>
+    <aside
+      aria-label="Luna AI"
+      inert={!isOpen}
+      data-open={isOpen}
+      data-resizing={isResizing}
+      style={{ width: aiChatWidth }}
+      className={styles.sidebar}
+    >
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize Luna AI sidebar"
+        title="Drag to resize · Double-click to reset"
+        className={styles.resizeHandle}
+        onPointerDown={handleResizeStart}
+        onDoubleClick={() => setAiChatWidth(DEFAULT_SIDEBAR_WIDTH)}
+      />
       <AiChatPanel readOnly={readOnly} isOpen={isOpen} onClose={() => setAiChatOpen(false)} />
     </aside>
   );

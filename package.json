@@ -41,6 +41,7 @@
     "react-markdown": "^10.1.0",
     "react-resizable-panels": "^4.7.4",
     "react-use-measure": "^2.1.7",
+    "remark-gfm": "^4.0.1",
     "sass": "^1.97.2",
     "sax": "^1.6.0",
     "shadcn": "^3.6.2",
