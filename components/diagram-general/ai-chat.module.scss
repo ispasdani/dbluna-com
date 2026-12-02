@@ -207,9 +207,14 @@
   color: var(--muted-foreground);
   cursor: pointer;
 
-  &:hover {
+  &:hover:not(:disabled) {
     background: var(--hover);
     color: var(--foreground);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
   }
 }
 

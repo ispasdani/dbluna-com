@@ -18,6 +18,7 @@ import {
   Pencil,
   ShoppingCart,
   Square,
+  SquarePen,
   StickyNote,
   Table,
   Trash2,
@@ -232,7 +233,7 @@ function AiChatPanelInner({
     timeZone: "UTC",
   });
 
-  const { messages, sendMessage, addToolOutput, setMessages, status, error } = useChat({
+  const { messages, sendMessage, addToolOutput, setMessages, clearError, status, error } = useChat({
     id: diagramId,
     messages: useAiChatStore.getState().getMessages(diagramId),
     transport: new DefaultChatTransport({
@@ -284,7 +285,7 @@ function AiChatPanelInner({
   // docs/archive/plans/ai-chat-credits-and-sync-plan.md, Phase 2: no-op unless this diagram is
   // cloud-synced. Pull/merge happens inside the hook; push fires below once
   // a turn actually completes.
-  const pushMessages = useCloudAiChatSync(diagramId, setMessages, !readOnly && isAuthenticated);
+  const { pushMessages, clearCloudMessages } = useCloudAiChatSync(diagramId, setMessages, !readOnly && isAuthenticated);
   const isInitialMount = useRef(true);
   useEffect(() => {
     // Skip the first run after mount so opening the panel doesn't re-push
@@ -308,6 +309,15 @@ function AiChatPanelInner({
   useEffect(() => {
     useAiChatStore.getState().setMessages(diagramId, messages);
   }, [diagramId, messages]);
+
+  const handleClearChat = () => {
+    if (readOnly || isBusy) return;
+    clearError();
+    clearCloudMessages(messages);
+    setMessages([]);
+    useAiChatStore.getState().clearMessages(diagramId);
+    inputRef.current?.focus();
+  };
 
   const handleSend = () => {
     if (readOnly) {
@@ -350,6 +360,18 @@ function AiChatPanelInner({
             </span>
             {`${creditsPercent}%`}
           </span>
+        )}
+        {!readOnly && messages.length > 0 && (
+          <button
+            type="button"
+            onClick={handleClearChat}
+            disabled={isBusy}
+            className={styles.iconBtn}
+            title="New chat"
+            aria-label="Start a new chat"
+          >
+            <SquarePen className="size-4" />
+          </button>
         )}
         {onClose && (
           <button type="button" onClick={onClose} className={styles.iconBtn} title="Close" aria-label="Close Luna AI">

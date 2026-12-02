@@ -20,14 +20,9 @@ function toUIMessage(row: { messageId: string; role: StoredRole; parts: unknown 
  * diagram that hasn't opted into cloud sync makes zero Convex calls here,
  * exactly as Phase 3 (local IndexedDB only) left it.
  *
- * Deliberately simpler than diagram sync: chat messages are append-only, so
- * there's no conflict to detect, no debounce, no retry-on-stale banner — a
- * dropped push just means that message stays local-only until the next
- * successful one, nothing to reconcile against.
- *
- * Returns a `pushMessages` function the caller invokes once a turn
- * completes; the pull side (subscribing + merging remote history into
- * `setMessages`) runs entirely inside this hook.
+ * Returns `{ pushMessages, clearCloudMessages }` so the caller can push after
+ * a turn completes or clear both local and cloud history; the pull side
+ * (subscribing + merging remote history into `setMessages`) runs inside this hook.
  */
 export function useCloudAiChatSync(
   diagramId: string,
@@ -42,21 +37,42 @@ export function useCloudAiChatSync(
     cloudId ? { diagramId: cloudId as Id<"diagrams"> } : "skip"
   );
   const appendMessage = useMutation(api.aiChatMessages.append);
+  const clearRemote = useMutation(api.aiChatMessages.clear);
 
   // Shared with pushMessages below: a row pulled FROM Convex is already
   // synced, so marking it here means the push side never redundantly sends
   // it straight back.
   const pushedIdsRef = useRef(new Set<string>());
+  // Tracks IDs cleared locally while the remote clear mutation is in flight,
+  // so a stale snapshot from `remote` cannot immediately re-populate them.
+  const clearedIdsRef = useRef(new Set<string>());
+  // Tracks whether we've observed non-empty remote history, so a remote clear
+  // from another tab wipes local state without wiping unsynced local messages
+  // on a freshly promoted diagram.
+  const hadRemoteRef = useRef(false);
 
-  // Pull: additive merge only. The functional-updater form means this can
-  // never clobber a message this tab just sent locally — it always merges
-  // against whatever `messages` currently is, not a stale snapshot.
+  // Pull: additive merge only (plus remote-clear propagation). The
+  // functional-updater form means this can never clobber a message this tab
+  // just sent locally — it always merges against whatever `messages` currently
+  // is, not a stale snapshot.
   useEffect(() => {
     if (!cloudId || remote === undefined) return;
-    for (const row of remote) pushedIdsRef.current.add(row.messageId);
+    if (remote.length === 0) {
+      if (hadRemoteRef.current) {
+        hadRemoteRef.current = false;
+        pushedIdsRef.current.clear();
+        clearedIdsRef.current.clear();
+        setMessages((prev) => (prev.length === 0 ? prev : []));
+      }
+      return;
+    }
+
+    hadRemoteRef.current = true;
+    const activeRemote = remote.filter((row) => !clearedIdsRef.current.has(row.messageId));
+    for (const row of activeRemote) pushedIdsRef.current.add(row.messageId);
     setMessages((prev) => {
       const known = new Set(prev.map((m) => m.id));
-      const missing = remote.filter((row) => !known.has(row.messageId));
+      const missing = activeRemote.filter((row) => !known.has(row.messageId));
       return missing.length === 0 ? prev : [...prev, ...missing.map(toUIMessage)];
     });
   }, [cloudId, remote, setMessages]);
@@ -82,5 +98,18 @@ export function useCloudAiChatSync(
     [cloudId, appendMessage]
   );
 
-  return pushMessages;
+  const clearCloudMessages = useCallback(
+    (currentMessages: UIMessage[]) => {
+      for (const id of pushedIdsRef.current) clearedIdsRef.current.add(id);
+      for (const message of currentMessages) clearedIdsRef.current.add(message.id);
+      pushedIdsRef.current.clear();
+      if (!cloudId) return;
+      void clearRemote({ diagramId: cloudId as Id<"diagrams"> }).catch((err) => {
+        console.error("[ai-chat] failed to clear cloud chat history", err);
+      });
+    },
+    [cloudId, clearRemote]
+  );
+
+  return { pushMessages, clearCloudMessages };
 }
