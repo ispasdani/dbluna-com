@@ -16,6 +16,7 @@ import {
   Loader2,
   Lock,
   Pencil,
+  RotateCcw,
   ShoppingCart,
   Square,
   SquarePen,
@@ -32,6 +33,7 @@ import { generateDbmlFromCanvas } from "@/lib/generator/dbml-generator";
 import { useUpgradeToastStore } from "@/store/useUpgradeToastStore";
 import { useAiChatStore } from "@/store/useAiChatStore";
 import { applyToolCall } from "@/lib/ai/tool-executor";
+import { formatAiChatError } from "@/lib/ai/chat-error";
 import {
   creditsRemainingPercent,
   nextRefillDate,
@@ -233,7 +235,7 @@ function AiChatPanelInner({
     timeZone: "UTC",
   });
 
-  const { messages, sendMessage, addToolOutput, setMessages, clearError, status, error } = useChat({
+  const { messages, sendMessage, addToolOutput, setMessages, stop, regenerate, clearError, status, error } = useChat({
     id: diagramId,
     messages: useAiChatStore.getState().getMessages(diagramId),
     transport: new DefaultChatTransport({
@@ -459,7 +461,27 @@ function AiChatPanelInner({
         {error && (
           <div className={styles.error}>
             <AlertCircle className="size-3.5" />
-            {error.message}
+            <div className={styles.errorBody}>
+              <span>{formatAiChatError(error)}</span>
+              <div className={styles.errorActions}>
+                {!isBusy && !outOfCredits && messages.length > 0 && (
+                  <button
+                    type="button"
+                    className={styles.errorBtn}
+                    onClick={() => {
+                      clearError();
+                      void regenerate();
+                    }}
+                  >
+                    <RotateCcw className="size-3" />
+                    Retry
+                  </button>
+                )}
+                <button type="button" className={styles.errorBtn} onClick={clearError}>
+                  Dismiss
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -511,13 +533,13 @@ function AiChatPanelInner({
               </span>
               <button
                 type="button"
-                className={styles.send}
-                onClick={handleSend}
-                disabled={isBusy || !input.trim() || outOfCredits}
-                title="Send"
-                aria-label="Send"
+                className={isBusy ? styles.stop : styles.send}
+                onClick={isBusy ? () => void stop() : handleSend}
+                disabled={!isBusy && (!input.trim() || outOfCredits)}
+                title={isBusy ? "Stop generating" : "Send"}
+                aria-label={isBusy ? "Stop generating" : "Send"}
               >
-                {isBusy ? <Loader2 className="size-3.5 animate-spin" /> : <ArrowUp className="size-4" />}
+                {isBusy ? <Square className="size-3 fill-current" /> : <ArrowUp className="size-4" />}
               </button>
             </div>
           </div>
