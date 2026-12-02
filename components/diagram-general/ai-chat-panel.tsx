@@ -16,8 +16,10 @@ import {
   Loader2,
   Lock,
   Pencil,
+  RotateCcw,
   ShoppingCart,
   Square,
+  SquarePen,
   StickyNote,
   Table,
   Trash2,
@@ -26,11 +28,13 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { useCanvasStore } from "@/store/useCanvasStore";
 import { generateDbmlFromCanvas } from "@/lib/generator/dbml-generator";
 import { useUpgradeToastStore } from "@/store/useUpgradeToastStore";
 import { useAiChatStore } from "@/store/useAiChatStore";
 import { applyToolCall } from "@/lib/ai/tool-executor";
+import { formatAiChatError } from "@/lib/ai/chat-error";
 import {
   creditsRemainingPercent,
   nextRefillDate,
@@ -104,6 +108,8 @@ function ToolAction({ part }: { part: MessagePart }) {
   );
 }
 
+const REMARK_PLUGINS = [remarkGfm];
+
 /** Luna's turn: text parts as markdown, runs of tool calls as one card. */
 function AssistantParts({ parts }: { parts: MessagePart[] }) {
   const blocks: ({ kind: "text"; text: string } | { kind: "tools"; parts: MessagePart[] })[] = [];
@@ -122,7 +128,7 @@ function AssistantParts({ parts }: { parts: MessagePart[] }) {
       {blocks.map((block, i) =>
         block.kind === "text" ? (
           <div key={i} className={styles.prose}>
-            <ReactMarkdown>{block.text}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={REMARK_PLUGINS}>{block.text}</ReactMarkdown>
           </div>
         ) : (
           <div key={i} className={styles.actions}>
@@ -138,6 +144,7 @@ function AssistantParts({ parts }: { parts: MessagePart[] }) {
 
 interface AiChatPanelProps {
   readOnly?: boolean;
+  isOpen?: boolean;
   onClose?: () => void;
 }
 
@@ -177,7 +184,7 @@ const SUGGESTIONS: { icon: LucideIcon; title: string; hint: string; prompt: stri
 // setMessages() call needed, which would otherwise race the persist effect
 // below (both fire on mount; the persist effect would win and clobber the
 // just-loaded history with the pre-load empty array).
-export function AiChatPanel({ readOnly = false, onClose }: AiChatPanelProps) {
+export function AiChatPanel({ readOnly = false, isOpen = true, onClose }: AiChatPanelProps) {
   const diagramId = useCanvasStore((s) => s.activeDiagramId) ?? "unsaved";
   const hasHydrated = useAiChatStore((s) => s.hasHydrated);
 
@@ -190,6 +197,7 @@ export function AiChatPanel({ readOnly = false, onClose }: AiChatPanelProps) {
       key={diagramId}
       diagramId={diagramId}
       readOnly={readOnly}
+      isOpen={isOpen}
       onClose={onClose}
     />
   );
@@ -198,11 +206,13 @@ export function AiChatPanel({ readOnly = false, onClose }: AiChatPanelProps) {
 function AiChatPanelInner({
   diagramId,
   readOnly = false,
+  isOpen = true,
   onClose,
 }: AiChatPanelProps & { diagramId: string }) {
   const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const isNearBottomRef = useRef(true);
 
   // docs/archive/plans/ai-chat-credits-and-sync-plan.md, Phase 1: live balance for the header
   // counter and the "out of credits" composer state. The route independently
@@ -232,7 +242,7 @@ function AiChatPanelInner({
     timeZone: "UTC",
   });
 
-  const { messages, sendMessage, addToolOutput, setMessages, status, error } = useChat({
+  const { messages, sendMessage, addToolOutput, setMessages, stop, regenerate, clearError, status, error } = useChat({
     id: diagramId,
     messages: useAiChatStore.getState().getMessages(diagramId),
     transport: new DefaultChatTransport({
@@ -284,7 +294,7 @@ function AiChatPanelInner({
   // docs/archive/plans/ai-chat-credits-and-sync-plan.md, Phase 2: no-op unless this diagram is
   // cloud-synced. Pull/merge happens inside the hook; push fires below once
   // a turn actually completes.
-  const pushMessages = useCloudAiChatSync(diagramId, setMessages, !readOnly && isAuthenticated);
+  const { pushMessages, clearCloudMessages } = useCloudAiChatSync(diagramId, setMessages, !readOnly && isAuthenticated);
   const isInitialMount = useRef(true);
   useEffect(() => {
     // Skip the first run after mount so opening the panel doesn't re-push
@@ -299,15 +309,41 @@ function AiChatPanelInner({
   }, [status, messages, pushMessages]);
 
   useEffect(() => {
+    if (!isNearBottomRef.current) return;
     scrollRef.current?.scrollTo({
       top: scrollRef.current.scrollHeight,
-      behavior: "smooth",
+      behavior: status === "streaming" ? "auto" : "smooth",
     });
   }, [messages, status]);
 
   useEffect(() => {
     useAiChatStore.getState().setMessages(diagramId, messages);
   }, [diagramId, messages]);
+
+  // Cross-browser auto-grow for the composer textarea (supplements CSS
+  // `field-sizing: content` in browsers without support yet).
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [input]);
+
+  // Focus the composer whenever the sidebar opens.
+  useEffect(() => {
+    if (!isOpen || readOnly || outOfCredits) return;
+    const raf = requestAnimationFrame(() => inputRef.current?.focus());
+    return () => cancelAnimationFrame(raf);
+  }, [isOpen, readOnly, outOfCredits]);
+
+  const handleClearChat = () => {
+    if (readOnly || isBusy) return;
+    clearError();
+    clearCloudMessages(messages);
+    setMessages([]);
+    useAiChatStore.getState().clearMessages(diagramId);
+    inputRef.current?.focus();
+  };
 
   const handleSend = () => {
     if (readOnly) {
@@ -317,6 +353,7 @@ function AiChatPanelInner({
     if (outOfCredits) return;
     const text = input.trim();
     if (!text || isBusy) return;
+    isNearBottomRef.current = true;
     sendMessage({ text });
     setInput("");
   };
@@ -351,6 +388,18 @@ function AiChatPanelInner({
             {`${creditsPercent}%`}
           </span>
         )}
+        {!readOnly && messages.length > 0 && (
+          <button
+            type="button"
+            onClick={handleClearChat}
+            disabled={isBusy}
+            className={styles.iconBtn}
+            title="New chat"
+            aria-label="Start a new chat"
+          >
+            <SquarePen className="size-4" />
+          </button>
+        )}
         {onClose && (
           <button type="button" onClick={onClose} className={styles.iconBtn} title="Close" aria-label="Close Luna AI">
             <X className="size-4" />
@@ -358,7 +407,15 @@ function AiChatPanelInner({
         )}
       </div>
 
-      <div ref={scrollRef} className={styles.scroll}>
+      <div
+        ref={scrollRef}
+        className={styles.scroll}
+        onScroll={() => {
+          const el = scrollRef.current;
+          if (!el) return;
+          isNearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64;
+        }}
+      >
         {messages.length === 0 && (
           <div className={styles.empty}>
             <div className={styles.intro}>
@@ -437,7 +494,27 @@ function AiChatPanelInner({
         {error && (
           <div className={styles.error}>
             <AlertCircle className="size-3.5" />
-            {error.message}
+            <div className={styles.errorBody}>
+              <span>{formatAiChatError(error)}</span>
+              <div className={styles.errorActions}>
+                {!isBusy && !outOfCredits && messages.length > 0 && (
+                  <button
+                    type="button"
+                    className={styles.errorBtn}
+                    onClick={() => {
+                      clearError();
+                      void regenerate();
+                    }}
+                  >
+                    <RotateCcw className="size-3" />
+                    Retry
+                  </button>
+                )}
+                <button type="button" className={styles.errorBtn} onClick={clearError}>
+                  Dismiss
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -489,13 +566,13 @@ function AiChatPanelInner({
               </span>
               <button
                 type="button"
-                className={styles.send}
-                onClick={handleSend}
-                disabled={isBusy || !input.trim() || outOfCredits}
-                title="Send"
-                aria-label="Send"
+                className={isBusy ? styles.stop : styles.send}
+                onClick={isBusy ? () => void stop() : handleSend}
+                disabled={!isBusy && (!input.trim() || outOfCredits)}
+                title={isBusy ? "Stop generating" : "Send"}
+                aria-label={isBusy ? "Stop generating" : "Send"}
               >
-                {isBusy ? <Loader2 className="size-3.5 animate-spin" /> : <ArrowUp className="size-4" />}
+                {isBusy ? <Square className="size-3 fill-current" /> : <ArrowUp className="size-4" />}
               </button>
             </div>
           </div>

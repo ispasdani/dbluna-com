@@ -88,6 +88,34 @@
     transform: translateX(100%);
     box-shadow: none;
   }
+
+  &[data-resizing="true"] {
+    transition: none;
+    user-select: none;
+  }
+}
+
+.resizeHandle {
+  position: absolute;
+  inset: 0 auto 0 -3px;
+  z-index: 10;
+  width: 6px;
+  cursor: col-resize;
+  touch-action: none;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 2px;
+    width: 2px;
+    background: transparent;
+    transition: background 0.12s ease;
+  }
+
+  &:hover::after,
+  .sidebar[data-resizing="true"] &::after {
+    background: color-mix(in oklab, var(--primary) 55%, transparent);
+  }
 }
 
 .panel {
@@ -207,9 +235,14 @@
   color: var(--muted-foreground);
   cursor: pointer;
 
-  &:hover {
+  &:hover:not(:disabled) {
     background: var(--hover);
     color: var(--foreground);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
   }
 }
 
@@ -445,6 +478,48 @@
     text-decoration: underline;
     text-underline-offset: 2px;
   }
+
+  table {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    margin: 0 0 10px;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+
+  th,
+  td {
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  th {
+    background: var(--dock-header);
+    font-weight: 600;
+  }
+
+  hr {
+    margin: 10px 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
+
+  blockquote {
+    margin: 0 0 8px;
+    padding: 4px 10px;
+    border-left: 3px solid var(--border);
+    color: var(--muted-foreground);
+  }
+
+  input[type="checkbox"] {
+    margin-right: 6px;
+    accent-color: var(--primary);
+    vertical-align: middle;
+  }
 }
 
 // Changes Luna made to the canvas, grouped in one card per turn.
@@ -570,7 +645,39 @@
 
   svg {
     flex: none;
-    margin-top: 1px;
+    margin-top: 2px;
+  }
+}
+
+.errorBody {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.errorActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.errorBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid color-mix(in oklab, var(--destructive) 30%, var(--border));
+  border-radius: 6px;
+  background: var(--dock-header);
+  color: var(--foreground);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--hover);
   }
 }
 
@@ -661,6 +768,27 @@
     opacity: 0.35;
     cursor: not-allowed;
     filter: none;
+  }
+}
+
+.stop {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  margin-left: auto;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--sub);
+  color: var(--foreground);
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+
+  &:hover {
+    background: color-mix(in oklab, var(--destructive) 12%, var(--sub));
+    border-color: color-mix(in oklab, var(--destructive) 40%, var(--border));
+    color: var(--destructive);
   }
 }
 

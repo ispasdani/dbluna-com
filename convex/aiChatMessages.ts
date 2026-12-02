@@ -55,3 +55,20 @@ export const append = mutation({
     });
   },
 });
+
+export const clear = mutation({
+  args: { diagramId: v.id("diagrams") },
+  handler: async (ctx, args) => {
+    const { user } = await requireProDiagramEditor(ctx, args.diagramId);
+    const callerPlan = user.planId ? await ctx.db.get(user.planId) : null;
+    requirePro(user, callerPlan);
+
+    const rows = await ctx.db
+      .query("aiChatMessages")
+      .withIndex("by_diagram", (q) => q.eq("diagramId", args.diagramId))
+      .collect();
+    for (const row of rows) {
+      await ctx.db.delete(row._id);
+    }
+  },
+});
