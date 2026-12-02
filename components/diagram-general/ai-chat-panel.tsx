@@ -141,6 +141,7 @@ function AssistantParts({ parts }: { parts: MessagePart[] }) {
 
 interface AiChatPanelProps {
   readOnly?: boolean;
+  isOpen?: boolean;
   onClose?: () => void;
 }
 
@@ -180,7 +181,7 @@ const SUGGESTIONS: { icon: LucideIcon; title: string; hint: string; prompt: stri
 // setMessages() call needed, which would otherwise race the persist effect
 // below (both fire on mount; the persist effect would win and clobber the
 // just-loaded history with the pre-load empty array).
-export function AiChatPanel({ readOnly = false, onClose }: AiChatPanelProps) {
+export function AiChatPanel({ readOnly = false, isOpen = true, onClose }: AiChatPanelProps) {
   const diagramId = useCanvasStore((s) => s.activeDiagramId) ?? "unsaved";
   const hasHydrated = useAiChatStore((s) => s.hasHydrated);
 
@@ -193,6 +194,7 @@ export function AiChatPanel({ readOnly = false, onClose }: AiChatPanelProps) {
       key={diagramId}
       diagramId={diagramId}
       readOnly={readOnly}
+      isOpen={isOpen}
       onClose={onClose}
     />
   );
@@ -201,11 +203,13 @@ export function AiChatPanel({ readOnly = false, onClose }: AiChatPanelProps) {
 function AiChatPanelInner({
   diagramId,
   readOnly = false,
+  isOpen = true,
   onClose,
 }: AiChatPanelProps & { diagramId: string }) {
   const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const isNearBottomRef = useRef(true);
 
   // docs/archive/plans/ai-chat-credits-and-sync-plan.md, Phase 1: live balance for the header
   // counter and the "out of credits" composer state. The route independently
@@ -302,15 +306,32 @@ function AiChatPanelInner({
   }, [status, messages, pushMessages]);
 
   useEffect(() => {
+    if (!isNearBottomRef.current) return;
     scrollRef.current?.scrollTo({
       top: scrollRef.current.scrollHeight,
-      behavior: "smooth",
+      behavior: status === "streaming" ? "auto" : "smooth",
     });
   }, [messages, status]);
 
   useEffect(() => {
     useAiChatStore.getState().setMessages(diagramId, messages);
   }, [diagramId, messages]);
+
+  // Cross-browser auto-grow for the composer textarea (supplements CSS
+  // `field-sizing: content` in browsers without support yet).
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [input]);
+
+  // Focus the composer whenever the sidebar opens.
+  useEffect(() => {
+    if (!isOpen || readOnly || outOfCredits) return;
+    const raf = requestAnimationFrame(() => inputRef.current?.focus());
+    return () => cancelAnimationFrame(raf);
+  }, [isOpen, readOnly, outOfCredits]);
 
   const handleClearChat = () => {
     if (readOnly || isBusy) return;
@@ -329,6 +350,7 @@ function AiChatPanelInner({
     if (outOfCredits) return;
     const text = input.trim();
     if (!text || isBusy) return;
+    isNearBottomRef.current = true;
     sendMessage({ text });
     setInput("");
   };
@@ -382,7 +404,15 @@ function AiChatPanelInner({
         )}
       </div>
 
-      <div ref={scrollRef} className={styles.scroll}>
+      <div
+        ref={scrollRef}
+        className={styles.scroll}
+        onScroll={() => {
+          const el = scrollRef.current;
+          if (!el) return;
+          isNearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64;
+        }}
+      >
         {messages.length === 0 && (
           <div className={styles.empty}>
             <div className={styles.intro}>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { WandSparkles } from "lucide-react";
 import { useViewStore } from "@/store/useViewStore";
 import { AiChatPanel } from "./ai-chat-panel";
@@ -16,7 +16,7 @@ export function AiChatLauncher() {
     <button
       type="button"
       onClick={toggleAiChat}
-      title="Luna AI"
+      title="Luna AI (Ctrl+I / ⌘I)"
       aria-label="Luna AI"
       aria-expanded={isOpen}
       className={styles.launcher}
@@ -43,11 +43,23 @@ export function AiChatSidebar({ readOnly = false }: AiChatSidebarProps) {
   // Render-time state adjustment (not an effect) — flips once, on first open.
   if (isOpen && !hasOpened) setHasOpened(true);
 
+  // Global shortcut (Cmd/Ctrl + I) to toggle Luna AI.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "i") {
+        e.preventDefault();
+        useViewStore.getState().toggleAiChat();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   if (!hasOpened) return null;
 
   return (
     <aside aria-label="Luna AI" inert={!isOpen} data-open={isOpen} className={styles.sidebar}>
-      <AiChatPanel readOnly={readOnly} onClose={() => setAiChatOpen(false)} />
+      <AiChatPanel readOnly={readOnly} isOpen={isOpen} onClose={() => setAiChatOpen(false)} />
     </aside>
   );
 }
