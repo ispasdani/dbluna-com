@@ -189,6 +189,27 @@ export const AI_TURNS_PER_MINUTE = 10;
 export const AI_RATE_LIMIT_WINDOW_MS = 60_000;
 
 /**
+ * The fixed-window check behind both `reserveAiCredit` (credits) and
+ * `noteAiTurn` (own key), so a user switching between the two shares one
+ * limit. Returns the fields to write when the turn is allowed, or null.
+ */
+export function nextAiTurnWindow(
+  user: { aiTurnWindowStart?: number; aiTurnsInWindow?: number },
+  now: number
+): { aiTurnWindowStart: number; aiTurnsInWindow: number } | null {
+  const windowStart = user.aiTurnWindowStart ?? 0;
+  const withinWindow = now - windowStart < AI_RATE_LIMIT_WINDOW_MS;
+  const turnsSoFar = withinWindow ? (user.aiTurnsInWindow ?? 0) : 0;
+
+  if (turnsSoFar >= AI_TURNS_PER_MINUTE) return null;
+
+  return {
+    aiTurnWindowStart: withinWindow ? windowStart : now,
+    aiTurnsInWindow: turnsSoFar + 1,
+  };
+}
+
+/**
  * Org-wide monthly credit ceiling — the circuit breaker for a *bug*, not for
  * ordinary usage. Per-user allowances already cap normal spend; this catches
  * the case where metering itself is broken, which is what actually produces

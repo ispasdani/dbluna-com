@@ -13,6 +13,13 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { aiTools } from "@/lib/ai/tools";
 import { buildSystemPrompt } from "@/lib/ai/prompt";
+import { createUserModel } from "@/lib/ai/provider-factory";
+import {
+  classifyProviderError,
+  logProviderError,
+  providerErrorStreamMessage,
+} from "@/lib/ai/provider-errors";
+import { AI_KEY_HEADER, resolveAiRequest, type AiRequestMode } from "@/lib/ai/request-mode";
 import { ConvexError } from "convex/values";
 import {
   AI_CHAT_MODEL_ID,
@@ -42,20 +49,24 @@ const TOOL_SCHEMA_TOKEN_OVERHEAD = 2_500;
  * top-up, rate limited resolves itself in a minute, capacity reached is ours
  * and nothing the user did.
  */
-function reserveErrorResponse(err: unknown): NextResponse {
-  const code =
-    err instanceof ConvexError &&
+function convexErrorCode(err: unknown): string | undefined {
+  return err instanceof ConvexError &&
     typeof err.data === "object" &&
     err.data !== null &&
     "code" in err.data
-      ? String((err.data as { code: unknown }).code)
-      : undefined;
+    ? String((err.data as { code: unknown }).code)
+    : undefined;
+}
+
+function reserveErrorResponse(err: unknown): NextResponse {
+  const code = convexErrorCode(err);
 
   switch (code) {
     case "REQUEST_TOO_LARGE_FOR_BALANCE":
       return NextResponse.json(
         {
           success: false,
+          code,
           error:
             "There isn't enough of this month's AI allowance left for a request " +
             "this size. Try a smaller question, or wait for it to reset.",
@@ -64,7 +75,7 @@ function reserveErrorResponse(err: unknown): NextResponse {
       );
     case "RATE_LIMITED":
       return NextResponse.json(
-        { success: false, error: "Slow down a moment — too many AI requests." },
+        { success: false, code, error: "Slow down a moment — too many AI requests." },
         { status: 429 }
       );
     case "CAPACITY_REACHED":
@@ -72,13 +83,14 @@ function reserveErrorResponse(err: unknown): NextResponse {
       return NextResponse.json(
         {
           success: false,
+          code,
           error: "AI chat is temporarily unavailable. Please try again later.",
         },
         { status: 503 }
       );
     case "OUT_OF_CREDITS":
       return NextResponse.json(
-        { success: false, error: "Out of AI credits." },
+        { success: false, code, error: "Out of AI credits." },
         { status: 402 }
       );
     default:
@@ -128,6 +140,77 @@ function sumStepUsage(steps: readonly { usage: LanguageModelUsage }[]): AiChatUs
   );
 }
 
+/**
+ * A turn on the user's own API key (docs/plans/byok-and-free-tier-plan.md §2).
+ *
+ * Deliberately has none of the credits machinery: no Pro check, no
+ * reservation, no settlement, no budget stop, no global breaker. The user's
+ * provider bills them for tokens; the rate limit only protects our compute.
+ * It must never fall back to our Gemini key — `createUserModel` always passes
+ * the user's key explicitly.
+ */
+async function ownKeyTurn(
+  req: NextRequest,
+  mode: Extract<AiRequestMode, { kind: "byok" }>,
+  messages: UIMessage[],
+  dbml: string,
+  token: string | undefined
+): Promise<Response> {
+  try {
+    await fetchMutation(api.users.noteAiTurn, {}, { token });
+  } catch (err) {
+    const code = convexErrorCode(err);
+    if (code === "RATE_LIMITED") {
+      return NextResponse.json(
+        { success: false, code, error: "Slow down a moment — too many AI requests." },
+        { status: 429 }
+      );
+    }
+    // Failing closed: without the rate limit this route is an open relay
+    // for anyone with an account. Logged without the error's details, which
+    // never include the key but don't need to be risked either.
+    console.error(`[ai-chat] own-key rate limit check failed: ${code ?? "unknown"}`);
+    return NextResponse.json(
+      { success: false, code: "AI_UNAVAILABLE", error: "Could not start the AI request." },
+      { status: 503 }
+    );
+  }
+
+  const { provider, model } = mode;
+
+  let languageModel: ReturnType<typeof createUserModel>;
+  try {
+    languageModel = createUserModel(provider, mode.apiKey, model);
+  } catch (err) {
+    const classified = classifyProviderError(provider, err);
+    logProviderError(provider, model, classified);
+    return NextResponse.json(
+      { success: false, code: classified.code, error: classified.error },
+      { status: classified.status }
+    );
+  }
+
+  const result = streamText({
+    model: languageModel,
+    system: buildSystemPrompt(dbml),
+    messages: await convertToModelMessages(messages),
+    tools: aiTools,
+    maxOutputTokens: MAX_OUTPUT_TOKENS_PER_STEP,
+    stopWhen: stepCountIs(MAX_STEPS_PER_TURN),
+    // Unlike the credits path, a closed tab should stop the turn: nothing
+    // needs metering, and every further step costs the user money.
+    abortSignal: req.signal,
+    // Replaces the SDK's default, which logs the whole error object.
+    onError: ({ error }) => {
+      logProviderError(provider, model, classifyProviderError(provider, error));
+    },
+  });
+
+  return result.toUIMessageStreamResponse({
+    onError: (error) => providerErrorStreamMessage(classifyProviderError(provider, error)),
+  });
+}
+
 export const maxDuration = 30;
 
 export async function POST(req: NextRequest) {
@@ -136,15 +219,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { success: false, error: "Sign in to use AI chat." },
       { status: 401 }
-    );
-  }
-
-  const token = (await getToken({ template: "convex" })) ?? undefined;
-  const { isPro } = await fetchQuery(api.users.getCurrentUserPlan, {}, { token });
-  if (!isPro) {
-    return NextResponse.json(
-      { success: false, error: "Upgrade to Pro to use AI chat." },
-      { status: 403 }
     );
   }
 
@@ -161,7 +235,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  let body: { messages: UIMessage[]; dbml?: string };
+  let body: { messages: UIMessage[]; dbml?: string; ai?: unknown };
   try {
     const raw = await req.text();
     if (raw.length > MAX_REQUEST_BODY_BYTES) {
@@ -203,6 +277,35 @@ export async function POST(req: NextRequest) {
           "Start a new chat, or split the diagram across schemas.",
       },
       { status: 413 }
+    );
+  }
+
+  // Credits or the user's own key. Decided after the size checks, which apply
+  // to both, and before anything touches Convex.
+  const resolution = resolveAiRequest(body.ai, req.headers.get(AI_KEY_HEADER));
+  if (!resolution.ok) {
+    return NextResponse.json(
+      { success: false, code: resolution.code, error: resolution.error },
+      { status: resolution.status }
+    );
+  }
+
+  const token = (await getToken({ template: "convex" })) ?? undefined;
+
+  if (resolution.mode.kind === "byok") {
+    return ownKeyTurn(req, resolution.mode, messages, dbml ?? "", token);
+  }
+
+  const { isPro } = await fetchQuery(api.users.getCurrentUserPlan, {}, { token });
+  if (!isPro) {
+    // A code, not just text: the panel uses it to open key setup.
+    return NextResponse.json(
+      {
+        success: false,
+        code: "AI_KEY_REQUIRED",
+        error: "Add your own AI provider key, or upgrade to Pro for included AI credits.",
+      },
+      { status: 403 }
     );
   }
 
