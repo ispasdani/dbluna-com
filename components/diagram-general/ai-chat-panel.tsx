@@ -395,7 +395,13 @@ function AiChatPanelInner({
   // docs/archive/plans/ai-chat-credits-and-sync-plan.md, Phase 2: no-op unless this diagram is
   // cloud-synced. Pull/merge happens inside the hook; push fires below once
   // a turn actually completes.
-  const { pushMessages, clearCloudMessages } = useCloudAiChatSync(diagramId, setMessages, !readOnly && isAuthenticated);
+  // Synced chat history is a cloud feature, so Pro only — convex/aiChatMessages.ts
+  // refuses anyone else, including a non-Pro editor on their own key.
+  const { pushMessages, clearCloudMessages } = useCloudAiChatSync(
+    diagramId,
+    setMessages,
+    !readOnly && isAuthenticated && plan?.isPro === true
+  );
   const isInitialMount = useRef(true);
   useEffect(() => {
     // Skip the first run after mount so opening the panel doesn't re-push

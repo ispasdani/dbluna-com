@@ -11,7 +11,7 @@ Development finished on 16 Nov 2026. Start with [final-state.md](final-state.md)
 | [convex/architecture.md](convex/architecture.md) | How data moves: local and cloud diagrams, auth and billing, the AI assistant, import. |
 | [convex/schema.md](convex/schema.md) | All 11 Convex tables. |
 | [convex/api.md](convex/api.md) | Every Convex function and API route, with the access check it runs. |
-| [plans/byok-and-free-tier-plan.md](plans/byok-and-free-tier-plan.md) | Free local app, paid cloud, Pro AI credits, bring-your-own-key AI (OpenAI, Anthropic, Google, OpenRouter), settings window. Steps 1–6 built; security header, legal and launch work still to do. |
+| [plans/byok-and-free-tier-plan.md](plans/byok-and-free-tier-plan.md) | Free local app, paid cloud, Pro AI credits, bring-your-own-key AI (OpenAI, Anthropic, Google, OpenRouter), settings window. Steps 1–8 built (legal text is a draft for review); manual testing and launch still to do. |
 | [testing/bacpac-manual-test-plan.md](testing/bacpac-manual-test-plan.md) | Hands-on test of BACPAC import and the schema docs. The only manual test plan. |
 | [business/](business/README.md) | Business plan, proposition, operating plan, investor brief and deck, financial model. Drafts, 15 Nov 2026. |
 | [../README.md](../README.md) | Running the project, checks, folder layout, the access rule. |
