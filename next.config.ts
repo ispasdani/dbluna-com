@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   // so an uninstalled optional driver (e.g. oracledb) won't cause
   // a build-time "Module not found" error.
   serverExternalPackages: ["pg", "mssql"],
+  // Don't advertise the framework (and so which advisories to try).
+  poweredByHeader: false,
   turbopack: {},
   async headers() {
     return [
