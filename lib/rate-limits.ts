@@ -42,3 +42,12 @@ const HOUR_MS = 60 * 60 * 1000;
  */
 export const DB_IMPORTS_PER_HOUR = 20;
 export const DB_IMPORT_WINDOW_MS = HOUR_MS;
+
+/**
+ * "Test" on an own AI key (`/api/ai-chat/verify`). The route says whether a
+ * key works, so without a tight limit anyone with a free account could check
+ * a list of stolen keys through our server and hide their own IP. Thirty an
+ * hour covers someone setting up all four providers several times over.
+ */
+export const KEY_CHECKS_PER_HOUR = 30;
+export const KEY_CHECK_WINDOW_MS = HOUR_MS;

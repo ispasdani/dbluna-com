@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { DB_IMPORT_WINDOW_MS, DB_IMPORTS_PER_HOUR, nextFixedWindow } from "@/lib/rate-limits";
+import {
+  DB_IMPORT_WINDOW_MS,
+  DB_IMPORTS_PER_HOUR,
+  KEY_CHECK_WINDOW_MS,
+  KEY_CHECKS_PER_HOUR,
+  nextFixedWindow,
+} from "@/lib/rate-limits";
 
 const now = 1_000_000_000;
 
@@ -35,5 +41,15 @@ describe("database import limit", () => {
     }
     expect(nextFixedWindow(state, now + 60_000, DB_IMPORTS_PER_HOUR, DB_IMPORT_WINDOW_MS)).toBeNull();
     expect(DB_IMPORTS_PER_HOUR).toBeLessThanOrEqual(30);
+  });
+});
+
+describe("own-key check limit", () => {
+  // Validating a stolen key list needs hundreds of checks; setting up four
+  // providers needs a few.
+  it("allows a few dozen checks an hour, not hundreds", () => {
+    expect(KEY_CHECK_WINDOW_MS).toBe(60 * 60 * 1000);
+    expect(KEY_CHECKS_PER_HOUR).toBeGreaterThanOrEqual(12);
+    expect(KEY_CHECKS_PER_HOUR).toBeLessThanOrEqual(30);
   });
 });

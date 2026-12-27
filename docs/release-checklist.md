@@ -43,6 +43,7 @@ Last updated against `main` (`b067eeb` + pre-release fixes)
     3. Deploy once with `CSP_REPORT_ONLY=true`, use the site signed in (sign-in, checkout, Luna, cloud sync), check the browser console for CSP reports, then remove the variable. Keep `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `NEXT_PUBLIC_CONVEX_URL` set at build time: the policy allows only those hosts.
     4. Find out whether Clerk Billing collects VAT/sales tax for us; if not, decide on Stripe Tax or a merchant of record before taking EU payments.
     5. Read each provider's current terms on using customer keys in a third-party tool (OpenAI, Anthropic, Google, OpenRouter) and note the date.
+    6. In the production Clerk instance, turn on bot protection for sign-up and require a verified email. Free accounts can use Luna on their own key and test keys (30 an hour per account), so mass-created accounts are the way around those limits; invites also rely on the signed-in email being verified.
 
 ## 2. High-Priority Functional & UX Issues
 

@@ -28,7 +28,13 @@ import {
   nextAiTurnWindow,
   settlementCharge,
 } from "../lib/ai-credits";
-import { DB_IMPORT_WINDOW_MS, DB_IMPORTS_PER_HOUR, nextFixedWindow } from "../lib/rate-limits";
+import {
+  DB_IMPORT_WINDOW_MS,
+  DB_IMPORTS_PER_HOUR,
+  KEY_CHECK_WINDOW_MS,
+  KEY_CHECKS_PER_HOUR,
+  nextFixedWindow,
+} from "../lib/rate-limits";
 
 // Helpers
 const now = () => Date.now();
@@ -233,6 +239,33 @@ export const noteDatabaseImport = mutation({
     await ctx.db.patch(user._id, {
       dbImportWindowStart: next.start,
       dbImportsInWindow: next.count,
+    });
+  },
+});
+
+/**
+ * Counts an own-key check (`/api/ai-chat/verify`) against its hourly limit.
+ * Separate from `noteAiTurn`: a key check is the request worth abusing (it
+ * answers "does this key work?"), so it gets a tighter, longer window.
+ */
+export const noteKeyCheck = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const user = await requireSignedIn(ctx);
+
+    const next = nextFixedWindow(
+      { start: user.keyCheckWindowStart, count: user.keyChecksInWindow },
+      Date.now(),
+      KEY_CHECKS_PER_HOUR,
+      KEY_CHECK_WINDOW_MS
+    );
+    if (!next) {
+      throw new ConvexError({ code: "RATE_LIMITED" });
+    }
+
+    await ctx.db.patch(user._id, {
+      keyCheckWindowStart: next.start,
+      keyChecksInWindow: next.count,
     });
   },
 });

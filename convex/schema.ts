@@ -31,6 +31,10 @@ export default defineSchema({
     dbImportWindowStart: v.optional(v.number()),
     dbImportsInWindow: v.optional(v.number()),
 
+    // Own AI key check rate limit (lib/rate-limits.ts), same pattern.
+    keyCheckWindowStart: v.optional(v.number()),
+    keyChecksInWindow: v.optional(v.number()),
+
     // Calendar month ("YYYY-MM", UTC) that `credits` belongs to. A key from a
     // past month means the allowance has refilled — see `effectiveCredits` in
     // lib/ai-credits.ts. Unset on existing rows, which reads as "refill on

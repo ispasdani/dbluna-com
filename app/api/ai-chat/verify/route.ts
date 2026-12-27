@@ -65,11 +65,11 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Same rate limit as a chat turn, so the button can't be used to probe keys
-  // in bulk.
+  // Its own hourly limit (KEY_CHECKS_PER_HOUR), so the button can't be used to
+  // test stolen keys in bulk.
   const token = (await getToken({ template: "convex" })) ?? undefined;
   try {
-    await fetchMutation(api.users.noteAiTurn, {}, { token });
+    await fetchMutation(api.users.noteKeyCheck, {}, { token });
   } catch (err) {
     const rateLimited =
       err instanceof ConvexError &&
@@ -78,7 +78,7 @@ export async function POST(req: NextRequest) {
       (err.data as { code?: unknown }).code === "RATE_LIMITED";
     return NextResponse.json(
       rateLimited
-        ? { success: false, code: "RATE_LIMITED", error: "Slow down a moment — too many requests." }
+        ? { success: false, code: "RATE_LIMITED", error: "Too many key checks in the last hour. Try again later." }
         : { success: false, code: "AI_UNAVAILABLE", error: "Could not check the key right now." },
       { status: rateLimited ? 429 : 503 }
     );
