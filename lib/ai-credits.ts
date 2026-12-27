@@ -18,6 +18,8 @@
 // lib/__tests__/ai-credits.test.ts asserts the derived worst case still fits
 // the budget, so widening any limit fails CI instead of quietly eating margin.
 
+import { nextFixedWindow } from "./rate-limits";
+
 /**
  * Pinned model, matching app/api/ai-chat/route.ts. Never a `-latest` alias:
  * Google hot-swaps those with two weeks' notice, which silently re-prices
@@ -197,16 +199,13 @@ export function nextAiTurnWindow(
   user: { aiTurnWindowStart?: number; aiTurnsInWindow?: number },
   now: number
 ): { aiTurnWindowStart: number; aiTurnsInWindow: number } | null {
-  const windowStart = user.aiTurnWindowStart ?? 0;
-  const withinWindow = now - windowStart < AI_RATE_LIMIT_WINDOW_MS;
-  const turnsSoFar = withinWindow ? (user.aiTurnsInWindow ?? 0) : 0;
-
-  if (turnsSoFar >= AI_TURNS_PER_MINUTE) return null;
-
-  return {
-    aiTurnWindowStart: withinWindow ? windowStart : now,
-    aiTurnsInWindow: turnsSoFar + 1,
-  };
+  const next = nextFixedWindow(
+    { start: user.aiTurnWindowStart, count: user.aiTurnsInWindow },
+    now,
+    AI_TURNS_PER_MINUTE,
+    AI_RATE_LIMIT_WINDOW_MS
+  );
+  return next && { aiTurnWindowStart: next.start, aiTurnsInWindow: next.count };
 }
 
 /**

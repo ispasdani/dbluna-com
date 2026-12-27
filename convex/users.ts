@@ -28,6 +28,7 @@ import {
   nextAiTurnWindow,
   settlementCharge,
 } from "../lib/ai-credits";
+import { DB_IMPORT_WINDOW_MS, DB_IMPORTS_PER_HOUR, nextFixedWindow } from "../lib/rate-limits";
 
 // Helpers
 const now = () => Date.now();
@@ -206,6 +207,33 @@ export const noteAiTurn = mutation({
     }
 
     await ctx.db.patch(user._id, turnWindow);
+  },
+});
+
+/**
+ * Counts a live database import (`/api/import-schema`) against its hourly
+ * limit, before the route opens any connection. See DB_IMPORTS_PER_HOUR for
+ * why the limit exists.
+ */
+export const noteDatabaseImport = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const user = await requireSignedIn(ctx);
+
+    const next = nextFixedWindow(
+      { start: user.dbImportWindowStart, count: user.dbImportsInWindow },
+      Date.now(),
+      DB_IMPORTS_PER_HOUR,
+      DB_IMPORT_WINDOW_MS
+    );
+    if (!next) {
+      throw new ConvexError({ code: "RATE_LIMITED" });
+    }
+
+    await ctx.db.patch(user._id, {
+      dbImportWindowStart: next.start,
+      dbImportsInWindow: next.count,
+    });
   },
 });
 

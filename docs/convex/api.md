@@ -55,6 +55,7 @@ Every public function, the check it runs first, and what it does. As of 16 Nov 2
 | `getCurrentUserPlan` | query | Signed in | The caller's plan and whether they're Pro. |
 | `reserveAiCredit` | mutation | `requireSignedInPro` | Before a turn: rate limit, global ceiling, refills the month if needed, takes credits up front and creates a reservation. Errors: `OUT_OF_CREDITS`, `REQUEST_TOO_LARGE_FOR_BALANCE`, `RATE_LIMITED`, `CAPACITY_REACHED`. |
 | `noteAiTurn` | mutation | `requireSignedIn` | Own-key turns and key checks: the per-user rate limit only (shared window with `reserveAiCredit`). No credits, no reservation, no global ceiling. Error: `RATE_LIMITED`. |
+| `noteDatabaseImport` | mutation | `requireSignedIn` | Counts a live database import against its hourly limit (`DB_IMPORTS_PER_HOUR`, `lib/rate-limits.ts`) before `/api/import-schema` connects anywhere. Error: `RATE_LIMITED`. |
 | `settleAiCredits` | mutation | Signed in (deliberately not Pro, so a turn that started before a lapse still settles) | Consumes the reservation and charges the real cost, capped at one turn. |
 | `getByClerkIdInternal` | internal | | |
 | `createUser`, `updateUser`, `applySubscriptionEvent`, `deleteUser` | internal | | Called by the Clerk webhook. |
@@ -89,4 +90,4 @@ Every public function, the check it runs first, and what it does. As of 16 Nov 2
 | `POST /api/ai-chat` | Clerk `auth()`; credits: Pro via `getCurrentUserPlan`, then `reserveAiCredit`; own key (`ai.mode: "byok"` + `x-dbluna-ai-key` header): `noteAiTurn` | Credits: streams the Gemini reply with the diagram tools, then settles. Own key: streams from the user's provider (OpenAI, Anthropic, Google, OpenRouter) with the same tools; nothing metered. A non-Pro credits request gets `403 AI_KEY_REQUIRED`. |
 | `POST /api/ai-chat/verify` | Clerk `auth()`, then `noteAiTurn` | Checks an own key against the provider's free metadata endpoint and returns the models it can use. |
 | `POST /api/import-bacpac` | Clerk `auth()` | Parses an uploaded BACPAC. |
-| `POST /api/import-schema` | Clerk `auth()`, then Pro via `getCurrentUserPlan` (while `EDITING_GATE_ENABLED`); in production, `resolvePublicHost` | Connects to a PostgreSQL or SQL Server host and reads its schema. In production only public addresses, pinned to the checked IP. |
+| `POST /api/import-schema` | Clerk `auth()`, then Pro via `getCurrentUserPlan` (while `EDITING_GATE_ENABLED`), then `noteDatabaseImport` (20 an hour); in production, `resolvePublicHost` | Connects to a PostgreSQL or SQL Server host and reads its schema. In production only public addresses, pinned to the checked IP. |
