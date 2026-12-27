@@ -3,6 +3,7 @@
 import type { BacpacModel } from "@/lib/parser/bacpac-model";
 
 import { useState, useRef, useCallback, useMemo } from "react";
+import Link from "next/link";
 import {
   Dialog,
   DialogContent,
@@ -50,9 +51,11 @@ import {
   X,
   ArrowLeft,
   ArrowRight,
+  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import { SchemaThumb } from "@/components/diagram-general/schema-thumb";
+import { useCapabilities } from "@/components/diagram-general/capabilities-context";
 import { usePanelStyleStore } from "@/store/usePanelStyleStore";
 import styles from "./import-schema-dialog.module.scss";
 
@@ -67,6 +70,22 @@ export type ImportSchemaTab =
   | "sql"
   | "csv"
   | "bacpac";
+
+/**
+ * Sources read on our servers (/api/import-schema, /api/import-bacpac), which
+ * stay Pro. SQL scripts and CSV are parsed in the browser and are free
+ * (docs/plans/byok-and-free-tier-plan.md §5). The routes check Pro
+ * themselves; this only decides what the UI offers.
+ */
+const SERVER_IMPORT_SOURCES: ReadonlySet<ImportSchemaTab> = new Set([
+  "postgresql",
+  "sqlserver",
+  "bacpac",
+]);
+
+export function importNeedsPro(source: ImportSchemaTab): boolean {
+  return SERVER_IMPORT_SOURCES.has(source);
+}
 
 interface ImportSchemaDialogProps {
   open: boolean;
@@ -1615,6 +1634,28 @@ const SOURCE_HINTS: Record<ImportSchemaTab, string> = {
   bacpac: "SQL Server export",
 };
 
+/** In place of a server-side source for Free users: what it does, and Pro. */
+function ProImportGate({ source }: { source: ImportSchemaTab }) {
+  const label = SOURCES.find((s) => s.id === source)?.label ?? "This import";
+  return (
+    <div className={styles.proGate}>
+      <span className={styles.proGateIcon}>
+        <Sparkles className="size-5" />
+      </span>
+      <b>{label} import is on Pro</b>
+      <p>
+        {source === "bacpac"
+          ? "BACPAC files are read on our servers, so this import comes with Pro."
+          : "DBLuna connects to your database from our servers, so live imports come with Pro."}{" "}
+        SQL scripts and CSV files import for free.
+      </p>
+      <Link href="/pricing" className={styles.proGateCta}>
+        See Pro
+      </Link>
+    </div>
+  );
+}
+
 export function ImportSchemaDialog({
   open,
   onOpenChange,
@@ -1634,6 +1675,8 @@ export function ImportSchemaDialog({
   }
 
   const active = SOURCES.find((s) => s.id === tab) ?? SOURCES[0];
+  const { isPro } = useCapabilities();
+  const locked = (id: ImportSchemaTab) => !isPro && importNeedsPro(id);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -1680,6 +1723,7 @@ export function ImportSchemaDialog({
                           {source.label}
                           <small>{SOURCE_HINTS[id]}</small>
                         </span>
+                        {locked(id) && <span className={styles.proTag}>Pro</span>}
                       </TabsTrigger>
                     );
                   })}
@@ -1695,7 +1739,7 @@ export function ImportSchemaDialog({
                 value={engine}
                 className="min-h-0 flex-1"
               >
-                <DbConnectionTab engine={engine} />
+                {locked(engine) ? <ProImportGate source={engine} /> : <DbConnectionTab engine={engine} />}
               </TabsContent>
             ))}
 
@@ -1708,7 +1752,7 @@ export function ImportSchemaDialog({
             </TabsContent>
 
             <TabsContent value="bacpac" className="min-h-0 flex-1">
-              <BacpacImportTab />
+              {locked("bacpac") ? <ProImportGate source="bacpac" /> : <BacpacImportTab />}
             </TabsContent>
           </div>
         </Tabs>

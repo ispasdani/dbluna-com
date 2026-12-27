@@ -40,6 +40,17 @@ browser ─► /api/ai-chat ─► users.reserveAiCredit (Convex)
                 └─► users.settleAiCredits (Convex) ─► aiChatSpend
 ```
 
+That is the credits path (Pro). With the user's own key, the key goes in the `x-dbluna-ai-key` header and the route takes a shorter path:
+
+```
+browser ─► /api/ai-chat ─► users.noteAiTurn (Convex, rate limit only)
+                │
+                └─► the user's provider (OpenAI, Anthropic, Google or OpenRouter),
+                    streaming, with the same 9 tools; nothing metered or stored
+```
+
+The key lives only in the browser (`store/useAiSettingsStore.ts`, its own IndexedDB database). `lib/ai/ai-access.ts` decides in the panel which path a turn takes, and `lib/ai/request-mode.ts` enforces it on the server: a request carrying a key never reaches the credits path.
+
 On cloud diagrams `use-cloud-ai-chat-sync` stores messages in `aiChatMessages`.
 
 ## Import

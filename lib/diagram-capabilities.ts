@@ -44,7 +44,7 @@ export interface DiagramCapabilities {
    * decided in the panel (lib/ai/ai-access.ts).
    */
   canUseAiChat: boolean;
-  /** DBML Docs workspace mode (Pro only, or Pro-entitled cloud diagrams). */
+  /** DBML Docs workspace mode (every local diagram; cloud diagrams need a Pro owner or user). */
   canUseDocsMode: boolean;
 }
 
@@ -68,11 +68,11 @@ export function canRoleEditDiagram(
  * Resolves editor capabilities for `/d/[id]`:
  * - Local diagrams (`!isCloudDiagram`): both anonymous visitors and signed-in
  *   Free accounts get the full visual canvas, two-way Code editor, all side
- *   panels, local exports, and URL share links, capped at `FREE_MAX_DIAGRAMS`
- *   (5) and `FREE_MAX_TABLES_PER_DIAGRAM` (20). Pro unlocks unlimited
- *   diagrams/tables, Cloud Sync, Collaboration, Version History, DBML Docs,
- *   Schema Import, and Luna AI credits (Luna with their own key is open to
- *   anyone signed in).
+ *   panels, DBML Docs, local exports, local file imports and URL share links,
+ *   capped at `FREE_MAX_DIAGRAMS` (5) and `FREE_MAX_TABLES_PER_DIAGRAM` (20).
+ *   Pro unlocks unlimited diagrams/tables, Cloud Sync, Collaboration, Version
+ *   History, server-side imports (live databases, BACPAC) and Luna AI credits
+ *   (Luna with their own key is open to anyone signed in).
  * - Cloud diagrams (`isCloudDiagram`): matches `requireProDiagramEditor`
  *   (caller's diagram role + diagram owner's Pro plan), and cleanly locks a
  *   cached cloud diagram if the browser signs out (`sign-in-required`).
@@ -102,7 +102,8 @@ export function resolveDiagramCapabilities({
       diagramCap,
       visibleTabs: ALL_TAB_IDS,
       canUseAiChat: true,
-      canUseDocsMode: effectiveUserIsPro,
+      // Built in the browser from the local diagram; costs us nothing.
+      canUseDocsMode: true,
     };
   }
 

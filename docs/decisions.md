@@ -16,13 +16,15 @@ Detail: `archive/desktop-and-local-first/local_first_sharing_plan.md`, `archive/
 
 Detail: `archive/release-1-0/share-via-url-plan.md`.
 
-## 3. Pay to build: Free edits in code only, Pro gets everything
+## 3. Pay to build: Free edits in code only, Pro gets everything (superseded)
 
 First decided on 21 Jul 2026 as "Free can only view". On 26 Aug it was relaxed: Free users can edit in the Code tab, up to 5 diagrams of 10 tables, with the canvas view-only. Pro gets the canvas, import, export, cloud sync, collaboration, versions and the AI assistant. Enterprise is copy only.
 
 The limits live in `lib/plan-limits.ts` and are enforced in the browser. That is not a security boundary, and it was accepted as one: Free diagrams never reach the server, so there is nothing to protect there. Anything that does reach Convex checks Pro on the server.
 
 Detail: `archive/release-1-0/paid-editing-access-plan.md`, `archive/plans/free-tier-code-only-editing-plan.md`.
+
+**Superseded 27 Dec 2026 by decision 13**, which keeps the browser caps but makes everything local free, including DBML Docs and local imports.
 
 ## 4. Billing through Clerk Billing; one rule for "is Pro"
 
@@ -77,3 +79,13 @@ Detail: `archive/release-1-0/schemas-tab-and-visibility-plan.md`.
 An Electron app for importing and browsing SQL Server databases (SSMS-like) was planned in five phases in March 2026. Only an experiment was built, and the web app went ahead without it.
 
 Detail: `archive/desktop-and-local-first/`.
+
+## 13. Free runs locally; Pro pays for our servers and our AI
+
+Decided 27 Dec 2026. Anything that runs in the browser is free: the canvas, code editor, DBML Docs, Reporting Handoff, SQL/CSV/JSON import, exports and share links, still capped at 5 diagrams of 20 tables. Anything that runs on our infrastructure is Pro: cloud sync, collaboration, version history, live PostgreSQL and SQL Server import, BACPAC import, and Luna on included credits.
+
+Luna is open to every signed-in user on their own key (OpenAI, Anthropic, Google or OpenRouter). The key stays in the browser, in its own IndexedDB database and scoped by Clerk user id. It travels in a request header through `/api/ai-chat`, which uses it for that request only and never stores or logs it. Own-key turns skip credits, the Pro check and the global spend breaker, and share the 10-a-minute rate limit. Pro users get credits by default and can switch to their own key.
+
+**Why:** the editor costs us nothing to run, so charging for it limited growth without protecting margin. Cloud storage, server-side imports and model spend do cost us, so they're what Pro pays for. Routing own-key turns through our route, rather than calling providers from the browser, reused the prompt, tools and size checks. The cost is that keys pass through our server, which the logging rule in `lib/ai/provider-errors.ts` and its tests guard. No custom provider endpoints: OpenRouter covers other models, and arbitrary URLs would be server-side request forgery.
+
+Detail: [`plans/byok-and-free-tier-plan.md`](plans/byok-and-free-tier-plan.md).

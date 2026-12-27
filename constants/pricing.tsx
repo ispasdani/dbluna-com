@@ -14,7 +14,7 @@ export const tiers = [
     subtitle: "Instant local editor — no sign-up required",
     monthly: 0,
     yearly: 0,
-    note: `Start designing right away in your browser with up to ${FREE_MAX_DIAGRAMS} local diagrams and ${FREE_MAX_TABLES_PER_DIAGRAM} tables each. Create an account and upgrade for cloud sync, team collaboration, database imports, DBML Docs, and Luna AI.`,
+    note: `Start designing right away in your browser with up to ${FREE_MAX_DIAGRAMS} local diagrams and ${FREE_MAX_TABLES_PER_DIAGRAM} tables each. Sign in to use Luna AI with your own key, or upgrade for cloud sync, team collaboration, live database imports, and included AI credits.`,
     ctaText: "Open editor",
     ctaLink: "/d",
     features: [
@@ -22,8 +22,10 @@ export const tiers = [
       `Up to ${FREE_MAX_DIAGRAMS} diagrams, ${FREE_MAX_TABLES_PER_DIAGRAM} tables each`,
       "Full visual canvas & two-way DBML code editor",
       "Sticky notes, areas, schema linter & starter templates",
-      "SQL, DBML, JSON & SVG export",
+      "DBML Docs & Reporting Handoff",
+      "Import SQL scripts, CSV & JSON; export SQL, DBML, JSON & SVG",
       "Read-only share links",
+      "Luna AI with your own OpenAI, Anthropic, Google or OpenRouter key",
       "Community support",
     ],
   },
@@ -40,9 +42,8 @@ export const tiers = [
       "Cloud sync & backup across devices",
       "Live collaboration for up to 5 members (Admin, Editor, Viewer)",
       "Automatic & named version history with restore",
-      "Auto-generated DBML Docs site & Reporting Handoff",
-      "Import from PostgreSQL, SQL Server, BACPAC, CSV & SQL",
-      "Luna AI schema assistant (monthly credit allowance)",
+      "Import from live PostgreSQL & SQL Server databases and BACPAC files",
+      "Luna AI with included monthly credits (or your own key)",
       "Priority support",
     ],
     featured: true,
@@ -69,7 +70,7 @@ export const pricingTable = [
   {
     title: "Account required",
     tiers: [
-      { title: TierName.TIER_1, value: "No (local browser)" },
+      { title: TierName.TIER_1, value: "No (yes for Luna AI)" },
       { title: TierName.TIER_2, value: "Yes" },
       { title: TierName.TIER_3, value: "Yes" },
     ],
@@ -201,46 +202,41 @@ export const pricingTable = [
     ],
   },
   {
-    title: "PostgreSQL, SQL Server, BACPAC & SQL import",
+    title: "SQL script, CSV & JSON import",
     tiers: [
-      {
-        title: TierName.TIER_1,
-        value: <CloseIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_2,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_3,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
+      { title: TierName.TIER_1, value: <CheckIcon className="mx-auto size-5 text-gray-600" /> },
+      { title: TierName.TIER_2, value: <CheckIcon className="mx-auto size-5 text-gray-600" /> },
+      { title: TierName.TIER_3, value: <CheckIcon className="mx-auto size-5 text-gray-600" /> },
+    ],
+  },
+  {
+    title: "Live PostgreSQL & SQL Server, and BACPAC import",
+    tiers: [
+      { title: TierName.TIER_1, value: <CloseIcon className="mx-auto size-5 text-gray-600" /> },
+      { title: TierName.TIER_2, value: <CheckIcon className="mx-auto size-5 text-gray-600" /> },
+      { title: TierName.TIER_3, value: <CheckIcon className="mx-auto size-5 text-gray-600" /> },
     ],
   },
   {
     title: "Auto-generated DBML Docs & Reporting Handoff",
     tiers: [
-      {
-        title: TierName.TIER_1,
-        value: <CloseIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_2,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
-      {
-        title: TierName.TIER_3,
-        value: <CheckIcon className="mx-auto size-5 text-gray-600" />,
-      },
+      { title: TierName.TIER_1, value: <CheckIcon className="mx-auto size-5 text-gray-600" /> },
+      { title: TierName.TIER_2, value: <CheckIcon className="mx-auto size-5 text-gray-600" /> },
+      { title: TierName.TIER_3, value: <CheckIcon className="mx-auto size-5 text-gray-600" /> },
     ],
   },
   {
-    title: "Luna AI schema assistant",
+    title: "Luna AI with your own key",
     tiers: [
-      {
-        title: TierName.TIER_1,
-        value: <CloseIcon className="mx-auto size-5 text-gray-600" />,
-      },
+      { title: TierName.TIER_1, value: <CheckIcon className="mx-auto size-5 text-gray-600" /> },
+      { title: TierName.TIER_2, value: <CheckIcon className="mx-auto size-5 text-gray-600" /> },
+      { title: TierName.TIER_3, value: <CheckIcon className="mx-auto size-5 text-gray-600" /> },
+    ],
+  },
+  {
+    title: "Included Luna AI credits",
+    tiers: [
+      { title: TierName.TIER_1, value: <CloseIcon className="mx-auto size-5 text-gray-600" /> },
       { title: TierName.TIER_2, value: "Monthly allowance" },
       { title: TierName.TIER_3, value: "Custom allowance" },
     ],

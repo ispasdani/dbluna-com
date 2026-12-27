@@ -7,7 +7,7 @@ import { getProPlanId } from "@/lib/billing/pro-plan";
 export const metadata = {
   title: "Pricing",
   description:
-    "Simple, transparent pricing. Design locally for free with the full visual canvas and DBML editor, and upgrade to Pro for unlimited schemas, cloud sync, collaboration, database imports, and Luna AI.",
+    "Simple, transparent pricing. Design locally for free with the full visual canvas, DBML editor, DBML Docs and Luna AI on your own key, and upgrade to Pro for unlimited schemas, cloud sync, collaboration, live database imports, and included AI credits.",
 };
 
 export default async function PricingPage() {

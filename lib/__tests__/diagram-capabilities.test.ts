@@ -47,7 +47,8 @@ describe("resolveDiagramCapabilities — local diagrams", () => {
       visibleTabs: ALL_TAB_IDS,
       // Signed out still opens the panel; it asks them to sign in.
       canUseAiChat: true,
-      canUseDocsMode: false,
+      // DBML Docs is built in the browser, so it's free on local diagrams.
+      canUseDocsMode: true,
     });
   });
 
@@ -90,7 +91,7 @@ describe("resolveDiagramCapabilities — local diagrams", () => {
     expect(caps.diagramCap).toBe(FREE_MAX_DIAGRAMS);
     // Luna with an own key needs no plan; the panel asks for one.
     expect(caps.canUseAiChat).toBe(true);
-    expect(caps.canUseDocsMode).toBe(false);
+    expect(caps.canUseDocsMode).toBe(true);
   });
 });
 

@@ -149,13 +149,80 @@
   }
 }
 
+// Server-side sources for Free users.
+.proTag {
+  margin-left: auto;
+  flex: none;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--primary) 15%, transparent);
+  color: var(--primary);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.proGate {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 10px;
+  height: 100%;
+  min-height: 260px;
+  padding: 24px;
+  text-align: center;
+
+  b {
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  p {
+    margin: 0;
+    max-width: 40ch;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--muted-foreground);
+  }
+}
+
+.proGateIcon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
+  color: var(--primary);
+}
+
+.proGateCta {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 9px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+
+  &:hover {
+    filter: brightness(1.07);
+  }
+}
+
 @media (max-width: 720px) {
   .rail {
     width: 56px;
   }
 
   .railGroup,
-  .sourceText {
+  .sourceText,
+  .proTag {
     display: none;
   }
 }

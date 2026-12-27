@@ -32,13 +32,11 @@ function upgradeSubtitleFor(reason: UpgradePromptReason, ownerLapsed: boolean): 
     case "history":
       return "Save named checkpoints and automatic snapshots with one-click non-destructive restore.";
     case "docs":
-      return "Generate a searchable documentation site from your schema and export Markdown or Reporting Handoff HTML.";
+      return "DBML Docs on a cloud diagram needs Pro on your account or the diagram owner's. It's free on local diagrams.";
     case "import":
-      return "Import schemas from live PostgreSQL or SQL Server databases, BACPAC archives, SQL scripts, CSV, or JSON.";
-    case "ai-chat":
-      return "Ask Luna AI to design, refactor, and connect tables directly on your canvas.";
+      return "Import straight from live PostgreSQL and SQL Server databases or BACPAC files. SQL scripts, CSV and JSON import for free.";
     default:
-      return "Unlock unlimited tables & diagrams, cloud sync, collaboration, version history, DBML Docs, imports, and Luna AI.";
+      return "Unlock unlimited tables & diagrams, cloud sync, collaboration, version history, live database imports, and included Luna AI credits.";
   }
 }
 

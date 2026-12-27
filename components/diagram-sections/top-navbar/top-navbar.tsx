@@ -44,6 +44,7 @@ import { PresenceAvatars } from "@/components/diagram-sections/top-navbar/presen
 import { UserMenu } from "@/components/diagram-sections/top-navbar/user-menu";
 import {
   ImportSchemaDialog,
+  importNeedsPro,
   type ImportSchemaTab,
 } from "@/components/diagram-sections/import-schema-dialog";
 import {
@@ -65,6 +66,15 @@ import { DbLunaFuturistic } from "@/components/uiJsxAssets/dbluna-logo";
 
 interface TopNavbarProps {
   readOnly?: boolean;
+}
+
+/** The small "Pro" tag used on navbar buttons and menu items. */
+function ProTag() {
+  return (
+    <span className="text-[9px] font-bold uppercase tracking-wider bg-primary/15 text-primary px-1 py-0.5 rounded leading-none">
+      Pro
+    </span>
+  );
 }
 
 export function TopNavbar({ readOnly = false }: TopNavbarProps) {
@@ -238,22 +248,22 @@ export function TopNavbar({ readOnly = false }: TopNavbarProps) {
     setIsHistoryOpen(true);
   };
 
+  // JSON, SQL scripts and CSV are read in the browser and free; live
+  // databases and BACPAC go through our servers and stay Pro.
   const handleImportClick = () => {
-    if (!isPro) {
-      useUpgradeToastStore.getState().trigger("import");
-      return;
-    }
     fileInputRef.current?.click();
   };
 
   const handleImportSchemaClick = (tab: ImportSchemaTab) => {
-    if (!isPro) {
+    if (!isPro && importNeedsPro(tab)) {
       useUpgradeToastStore.getState().trigger("import");
       return;
     }
     setImportSchemaTab(tab);
     setIsImportSchemaOpen(true);
   };
+
+  const showImportProTag = planResolved && !isPro;
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -485,17 +495,12 @@ export function TopNavbar({ readOnly = false }: TopNavbarProps) {
                 </Menu.Portal>
               </Menu.Root>
 
-              {/* Import — visible so Free/anonymous visitors see supported sources; gated on Pro */}
+              {/* Import — local sources are free; server-side ones carry a Pro tag */}
               <Menu.Root>
                 <Menu.Trigger asChild>
                   <DiagramButton variant="outlined">
                     <Upload className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">Import</span>
-                    {planResolved && !isPro && (
-                      <span className="ml-0.5 text-[9px] font-bold uppercase tracking-wider bg-primary/15 text-primary px-1 py-0.5 rounded leading-none">
-                        Pro
-                      </span>
-                    )}
                     <ChevronDown className="w-3 h-3 text-muted-foreground" />
                   </DiagramButton>
                 </Menu.Trigger>
@@ -525,7 +530,10 @@ export function TopNavbar({ readOnly = false }: TopNavbarProps) {
                         <FileArchive className="w-4 h-4" />
                       </span>
                       <span className={menu.text}>
-                        BACPAC
+                        <span className="flex items-center gap-1.5">
+                          BACPAC
+                          {showImportProTag && <ProTag />}
+                        </span>
                         <small>A SQL Server export file</small>
                       </span>
                     </Menu.Item>
@@ -538,7 +546,10 @@ export function TopNavbar({ readOnly = false }: TopNavbarProps) {
                         <Database className="w-4 h-4" />
                       </span>
                       <span className={menu.text}>
-                        PostgreSQL
+                        <span className="flex items-center gap-1.5">
+                          PostgreSQL
+                          {showImportProTag && <ProTag />}
+                        </span>
                         <small>Read the schema from a live database</small>
                       </span>
                     </Menu.Item>
@@ -547,7 +558,10 @@ export function TopNavbar({ readOnly = false }: TopNavbarProps) {
                         <Database className="w-4 h-4" />
                       </span>
                       <span className={menu.text}>
-                        SQL Server
+                        <span className="flex items-center gap-1.5">
+                          SQL Server
+                          {showImportProTag && <ProTag />}
+                        </span>
                         <small>Read the schema from a live database</small>
                       </span>
                     </Menu.Item>

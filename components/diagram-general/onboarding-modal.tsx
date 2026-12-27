@@ -192,7 +192,8 @@ export function OnboardingModal() {
             <ul className={styles.rows}>
               <Row icon={Table} title={`Up to ${FREE_MAX_DIAGRAMS} diagrams · ${FREE_MAX_TABLES_PER_DIAGRAM} tables each`} {...rowProps}>
                 Stored locally in this browser. Create an account &amp; upgrade to Pro for unlimited diagrams/tables,
-                cloud sync, team collaboration, version history, DB/BACPAC imports, DBML Docs, and Luna AI.
+                cloud sync, team collaboration, version history, live database &amp; BACPAC imports, and included
+                Luna AI credits.
               </Row>
             </ul>
           </div>
@@ -232,9 +233,10 @@ export function OnboardingModal() {
               The <b>View</b> menu turns on snap to grid and focus mode, switches between a grid and a dotted
               background, and hides the dock or top bar.
             </Row>
-            <Row icon={Wand2} title="Luna AI" pro {...rowProps}>
+            <Row icon={Wand2} title="Luna AI" {...rowProps}>
               The wand button at the bottom right of the canvas opens an assistant that can build and change your
-              schema from plain language.
+              schema from plain language. Free with your own OpenAI, Anthropic, Google or OpenRouter key; Pro includes
+              monthly credits.
             </Row>
           </ul>
         </>
@@ -327,12 +329,15 @@ export function OnboardingModal() {
               <Row icon={Database} title="From a live database" pro {...rowProps}>
                 Connect to PostgreSQL or SQL Server and read its tables and foreign keys.
               </Row>
-              <Row icon={Upload} title="From a SQL script" pro {...rowProps}>
+              <Row icon={Upload} title="From a SQL script" {...rowProps}>
                 Paste CREATE TABLE statements or drop a .sql file, review what was found, untick what you don&apos;t
                 need, then import.
               </Row>
-              <Row icon={FileText} title="From a file" pro {...rowProps}>
-                A dbluna JSON export, CSV files (one table each), or a SQL Server BACPAC.
+              <Row icon={FileText} title="From a file" {...rowProps}>
+                A dbluna JSON export, or CSV files (one table each).
+              </Row>
+              <Row icon={Database} title="From a BACPAC" pro {...rowProps}>
+                A SQL Server .bacpac export, with its indexes, views and other objects.
               </Row>
             </ul>
           </div>
@@ -345,7 +350,7 @@ export function OnboardingModal() {
               <Row icon={FileText} title="Image" {...rowProps}>
                 An SVG picture of the canvas, sharp at any size.
               </Row>
-              <Row icon={BookOpen} title="DBML Docs" pro {...rowProps}>
+              <Row icon={BookOpen} title="DBML Docs" {...rowProps}>
                 The <b>DBML Docs</b> button turns the schema into browsable documentation.
               </Row>
             </ul>
@@ -436,7 +441,15 @@ export function OnboardingModal() {
                 </li>
                 <li>
                   <Check className="size-3.5" />
-                  SQL, DBML, JSON &amp; SVG export + read-only share links
+                  DBML Docs, SQL/CSV/JSON import, and SQL, DBML, JSON &amp; SVG export
+                </li>
+                <li>
+                  <Check className="size-3.5" />
+                  Read-only share links
+                </li>
+                <li>
+                  <Check className="size-3.5" />
+                  Luna AI with your own OpenAI, Anthropic, Google or OpenRouter key
                 </li>
               </ul>
             </div>
@@ -458,7 +471,11 @@ export function OnboardingModal() {
                 </li>
                 <li>
                   <Check className="size-3.5" />
-                  PostgreSQL, SQL Server &amp; BACPAC import, DBML Docs &amp; Luna AI
+                  PostgreSQL, SQL Server &amp; BACPAC import
+                </li>
+                <li>
+                  <Check className="size-3.5" />
+                  Luna AI with included monthly credits (or your own key)
                 </li>
               </ul>
             </div>

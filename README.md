@@ -1,10 +1,10 @@
 # DBLuna
 
-A web tool for designing and documenting databases. You draw a schema on a canvas or write it in DBML (the two stay in sync), import it from PostgreSQL, SQL Server, CSV or a BACPAC file, and DBLuna turns it into a searchable documentation site. Diagrams live in the browser first. Pro users can sync them to the cloud, invite collaborators, keep version history and use an AI assistant that edits the diagram.
+A web tool for designing and documenting databases. You draw a schema on a canvas or write it in DBML (the two stay in sync), import it from PostgreSQL, SQL Server, CSV or a BACPAC file, and DBLuna turns it into a searchable documentation site. Diagrams live in the browser first, and the editor, DBML Docs and local imports are free. Signed-in users can run Luna, an AI assistant that edits the diagram, on their own OpenAI, Anthropic, Google or OpenRouter key. Pro adds cloud sync, collaborators, version history, live database and BACPAC imports, and included AI credits.
 
 **Status:** development finished on 16 Nov 2026. It has only ever run against the dev Clerk instance and dev Convex deployment. What shipped, what was never checked by hand and what was never built: [`docs/final-state.md`](docs/final-state.md). All docs: [`docs/README.md`](docs/README.md).
 
-Stack: Next.js 16 (App Router) · React 19 · Clerk (auth and Billing) · Convex · Zustand + IndexedDB · Tailwind v4 + shadcn/ui · CodeMirror · `@dbml/core` · Vercel AI SDK with Gemini · Vitest.
+Stack: Next.js 16 (App Router) · React 19 · Clerk (auth and Billing) · Convex · Zustand + IndexedDB · Tailwind v4 + shadcn/ui · CodeMirror · `@dbml/core` · Vercel AI SDK (Gemini for included credits; OpenAI, Anthropic, Google and OpenRouter for users' own keys) · Vitest.
 
 ## Run locally
 
@@ -50,7 +50,8 @@ npm run build
 | `components/documentation` | The DBML Docs site and the Reporting Handoff export. |
 | `store/` | Zustand stores. `useCanvasStore` holds the diagram and persists it to IndexedDB. |
 | `lib/parser`, `lib/generator` | DBML, SQL and BACPAC parsing; DBML, SQL, Markdown and HTML generation. |
-| `lib/ai`, `lib/ai-credits.ts` | Assistant tools and prompt; credit and cost limits. |
+| `lib/ai`, `lib/ai-credits.ts` | Assistant tools and prompt; own-key providers, request routing and error handling; credit and cost limits. |
+| `components/settings`, `store/useAiSettingsStore.ts` | Settings dialog and the add-a-key form; users' own AI keys, kept in the browser only. |
 | `lib/subscription-rules.ts`, `lib/plan-limits.ts`, `lib/feature-flags.ts` | Who counts as Pro, Free-plan caps, the editing gate. |
 | `convex/` | Schema, functions, Clerk webhook, guards. See [`docs/convex/`](docs/convex/). |
 | `hooks/` | Cloud sync, autosave, presence, chat sync. |
