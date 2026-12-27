@@ -58,7 +58,7 @@ npm run build
 
 ## The access rule
 
-Everything that reaches Convex is checked in Convex. `proxy.ts` only sends signed-out visitors to sign-in; it protects no data, and it leaves every `/api` route public, so each route checks auth itself.
+Everything that reaches Convex is checked in Convex. `proxy.ts` sends signed-out visitors to sign-in, answers signed-out `/api` calls with 401, refuses `/api` POSTs from other sites (`lib/request-origin.ts`) and sets the Content-Security-Policy (`lib/csp.ts`). It protects no data on its own, so each route checks auth itself.
 
 - Every Convex function that touches a diagram starts with a guard from `convex/guards.ts`: `requireSignedIn`, `requireSignedInPro`, `requireDiagramViewer` / `Editor` / `OwnerOrAdmin`, or the `requirePro…` versions.
 - "Is this user Pro?" has one answer: `hasActivePaidAccess` in `lib/subscription-rules.ts`, used by both the guards and the billing webhook.

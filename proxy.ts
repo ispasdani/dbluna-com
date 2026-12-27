@@ -6,6 +6,7 @@ import {
   type ClerkMiddlewareAuth,
 } from "@clerk/nextjs/server";
 import { buildContentSecurityPolicy, generateCspNonce } from "@/lib/csp";
+import { isCrossSiteRequest } from "@/lib/request-origin";
 
 // Public routes that don't require sign-in — includes `/d` and `/d/[id]` so
 // visitors can use the local-first editor immediately without an account.
@@ -51,6 +52,14 @@ export default clerkMiddleware(
     // (rather than a browser sign-in redirect), as defense-in-depth alongside
     // each route handler's own auth & plan checks.
     if (isApiRoute(req)) {
+      // Our pages are the only legitimate callers of /api (lib/request-origin.ts).
+      if (req.method !== "GET" && req.method !== "HEAD" && isCrossSiteRequest(req.headers)) {
+        return NextResponse.json(
+          { success: false, error: "Cross-site requests are not allowed." },
+          { status: 403 },
+        );
+      }
+
       const { userId } = await auth();
       if (!userId) {
         return NextResponse.json(
