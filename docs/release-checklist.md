@@ -33,6 +33,17 @@ Last updated against `main` (`b067eeb` + pre-release fixes)
 
 ---
 
+- [ ] **Free tier and own-key AI (branch `feat/byok-ai-providers`, 27 Dec 2026) not yet verified signed in**
+  - Built and unit-tested: own-key Luna for OpenAI, Anthropic, Google and OpenRouter, the Settings dialog, free DBML Docs and local imports, the nonce Content-Security-Policy, and the updated legal pages. Plan: [`plans/byok-and-free-tier-plan.md`](plans/byok-and-free-tier-plan.md).
+  - Run [`testing/byok-manual-test-plan.md`](testing/byok-manual-test-plan.md) (K01–K19) with real provider keys and Free, Pro and Viewer accounts.
+  - Legal: the new placeholders on the legal pages (refund policy, EU/UK withdrawal and Clerk checkout consent, the Gemini paid-tier statement) need real answers and a lawyer's review, on top of the company details listed above.
+  - Before the first production deploy:
+    1. Confirm the production `GOOGLE_GENERATIVE_AI_API_KEY` is on Google's paid tier, then replace that placeholder in the privacy policy.
+    2. Deploy `convex/` to production so `users.noteAiTurn` exists.
+    3. Deploy once with `CSP_REPORT_ONLY=true`, use the site signed in (sign-in, checkout, Luna, cloud sync), check the browser console for CSP reports, then remove the variable. Keep `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `NEXT_PUBLIC_CONVEX_URL` set at build time: the policy allows only those hosts.
+    4. Find out whether Clerk Billing collects VAT/sales tax for us; if not, decide on Stripe Tax or a merchant of record before taking EU payments.
+    5. Read each provider's current terms on using customer keys in a third-party tool (OpenAI, Anthropic, Google, OpenRouter) and note the date.
+
 ## 2. High-Priority Functional & UX Issues
 
 - [x] **Collaboration dead-end (cannot remove members or delete shared diagrams)** *(Completed in `865ffef`, `74cb152`, `fd69616`)*

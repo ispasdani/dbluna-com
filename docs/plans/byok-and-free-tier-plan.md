@@ -1,6 +1,6 @@
 # Free app, paid cloud, bring-your-own-key AI
 
-Plan written 27 Dec 2026. **Steps 1–8 (§9) are built** on branch `feat/byok-ai-providers`, with unit tests. Step 7 (the CSP) was checked in a production build: scripts carry the nonce, Clerk and Convex load, and injected inline script is blocked. Step 8 is a draft: the legal pages are updated, but the placeholders marked in them (company details, refund policy, the Gemini paid-tier statement, EU withdrawal wording) need real answers and a lawyer's review. Nothing has been tried against real provider keys or clicked through signed in. Step 9 (manual testing and production setup) is not done.
+Plan written 27 Dec 2026. **Steps 1–8 (§9) are built** on branch `feat/byok-ai-providers`, with unit tests. Step 7 (the CSP) was checked in a production build: scripts carry the nonce, Clerk and Convex load, and injected inline script is blocked. Step 8 is a draft: the legal pages are updated, but the placeholders marked in them (company details, refund policy, the Gemini paid-tier statement, EU withdrawal wording) need real answers and a lawyer's review. **Step 9** has been prepared: `convex/` is deployed to the dev deployment, the signed-out checks pass, the signed-in run is [`testing/byok-manual-test-plan.md`](../testing/byok-manual-test-plan.md), and the production steps are in [`release-checklist.md`](../release-checklist.md). Neither has been run yet: both need real accounts and provider keys.
 
 ## The model
 
