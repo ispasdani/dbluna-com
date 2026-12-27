@@ -1,6 +1,6 @@
 # Free app, paid cloud, bring-your-own-key AI
 
-Plan written 27 Dec 2026. **Steps 1 and 2 (§9) are built** on branch `feat/byok-ai-providers`, with unit tests. Nothing in the UI uses them yet, and they haven't been tried against real provider keys. Steps 3–9 are not built.
+Plan written 27 Dec 2026. **Steps 1–4 (§9) are built** on branch `feat/byok-ai-providers`, with unit tests. They haven't been tried against real provider keys or clicked through signed in. Step 4 also took the AI part of §5 (`canUseAiChat` no longer checks the plan), because the panel couldn't show key setup without it. The rest of step 5 (Docs and local imports made free) and steps 6–9 are not built.
 
 ## The model
 

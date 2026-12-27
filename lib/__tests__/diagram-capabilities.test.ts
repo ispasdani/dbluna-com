@@ -45,7 +45,8 @@ describe("resolveDiagramCapabilities — local diagrams", () => {
       tableCap: FREE_MAX_TABLES_PER_DIAGRAM,
       diagramCap: FREE_MAX_DIAGRAMS,
       visibleTabs: ALL_TAB_IDS,
-      canUseAiChat: false,
+      // Signed out still opens the panel; it asks them to sign in.
+      canUseAiChat: true,
       canUseDocsMode: false,
     });
   });
@@ -87,7 +88,8 @@ describe("resolveDiagramCapabilities — local diagrams", () => {
     expect(caps.readOnlyReason).toBeNull();
     expect(caps.tableCap).toBe(FREE_MAX_TABLES_PER_DIAGRAM);
     expect(caps.diagramCap).toBe(FREE_MAX_DIAGRAMS);
-    expect(caps.canUseAiChat).toBe(false);
+    // Luna with an own key needs no plan; the panel asks for one.
+    expect(caps.canUseAiChat).toBe(true);
     expect(caps.canUseDocsMode).toBe(false);
   });
 });
@@ -197,7 +199,7 @@ describe("resolveDiagramCapabilities — cloud diagrams", () => {
       expect(caps.visibleTabs).toEqual(ALL_TAB_IDS);
       expect(caps.canUseDocsMode).toBe(true);
       expect(caps.diagramCap).toBe(FREE_MAX_DIAGRAMS);
-      expect(caps.canUseAiChat).toBe(false);
+      expect(caps.canUseAiChat).toBe(true);
     }
   });
 

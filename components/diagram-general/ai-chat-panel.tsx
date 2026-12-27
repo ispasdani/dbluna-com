@@ -1,7 +1,9 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useChat } from "@ai-sdk/react";
+import { SignInButton, useAuth } from "@clerk/nextjs";
 import { useConvexAuth, useQuery } from "convex/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import {
@@ -12,11 +14,13 @@ import {
   CircleSlash,
   Clock,
   Columns3,
-  Link,
+  KeyRound,
+  Link as LinkIcon,
   Loader2,
   Lock,
   Pencil,
   RotateCcw,
+  Settings,
   ShoppingCart,
   Square,
   SquarePen,
@@ -31,10 +35,15 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useCanvasStore } from "@/store/useCanvasStore";
 import { generateDbmlFromCanvas } from "@/lib/generator/dbml-generator";
-import { useUpgradeToastStore } from "@/store/useUpgradeToastStore";
 import { useAiChatStore } from "@/store/useAiChatStore";
+import { activeOwnKey, settingsFor, useAiSettingsStore } from "@/store/useAiSettingsStore";
+import { useSettingsDialogStore } from "@/store/useSettingsDialogStore";
 import { applyToolCall } from "@/lib/ai/tool-executor";
-import { formatAiChatError } from "@/lib/ai/chat-error";
+import { aiChatErrorCode, formatAiChatError, SETTINGS_ERROR_CODES } from "@/lib/ai/chat-error";
+import { resolveAiAccess, type AiAccess } from "@/lib/ai/ai-access";
+import { AI_PROVIDERS } from "@/lib/ai/providers";
+import { AI_KEY_HEADER } from "@/lib/ai/request-mode";
+import { AiProviderForm } from "@/components/settings/ai-provider-form";
 import {
   creditsRemainingPercent,
   nextRefillDate,
@@ -57,7 +66,7 @@ const TOOL_META: Record<string, { icon: LucideIcon; verb: string }> = {
   add_column: { icon: Columns3, verb: "Adding a column to" },
   update_column: { icon: Pencil, verb: "Updating a column on" },
   delete_column: { icon: Trash2, verb: "Deleting a column from" },
-  add_relationship: { icon: Link, verb: "Connecting" },
+  add_relationship: { icon: LinkIcon, verb: "Connecting" },
   add_note: { icon: StickyNote, verb: "Adding a note" },
   add_area: { icon: Square, verb: "Adding an area" },
 };
@@ -142,6 +151,52 @@ function AssistantParts({ parts }: { parts: MessagePart[] }) {
   );
 }
 
+/**
+ * Shown in place of the chat when Luna has no way to pay for a turn yet: a
+ * signed-in Free user with no key, or a Pro user who asked to use their own.
+ */
+function AiKeySetupCard({
+  userId,
+  isPro,
+  onSaved,
+  onCancel,
+}: {
+  userId: string;
+  isPro: boolean;
+  onSaved: () => void;
+  onCancel?: () => void;
+}) {
+  return (
+    <div className={styles.setup}>
+      <div className={styles.intro}>
+        <span className={`${styles.mark} ${styles.markLg}`}>
+          <KeyRound className="size-5" />
+        </span>
+        <h3>{isPro ? "Use your own AI key" : "Connect your AI provider"}</h3>
+        <p>
+          {isPro
+            ? "Keep using Luna on your own OpenAI, Anthropic, Google or OpenRouter account. Your provider bills you; your DBLuna credits aren't touched."
+            : "Luna is free with your own OpenAI, Anthropic, Google or OpenRouter key. Your provider bills you directly for what you use."}
+        </p>
+      </div>
+
+      <AiProviderForm userId={userId} onSaved={onSaved} submitLabel="Test & start chatting" />
+
+      {onCancel ? (
+        <button type="button" className={styles.setupAlt} onClick={onCancel}>
+          Cancel — keep using credits
+        </button>
+      ) : (
+        !isPro && (
+          <Link href="/pricing" className={styles.setupAlt}>
+            Or upgrade to Pro for included AI credits
+          </Link>
+        )
+      )}
+    </div>
+  );
+}
+
 interface AiChatPanelProps {
   readOnly?: boolean;
   isOpen?: boolean;
@@ -164,7 +219,7 @@ const SUGGESTIONS: { icon: LucideIcon; title: string; hint: string; prompt: stri
     prompt: "Model an orders system with customers, products, orders and order items",
   },
   {
-    icon: Link,
+    icon: LinkIcon,
     title: "Find missing links",
     hint: "Spot foreign keys that should exist",
     prompt: "Look at my schema and suggest relationships that are missing",
@@ -223,7 +278,38 @@ function AiChatPanelInner({
     api.users.getCurrentUserPlan,
     !readOnly && isAuthenticated ? {} : "skip"
   );
-  const outOfCredits = !readOnly && plan !== undefined && plan.isPro && plan.credits <= 0;
+
+  // Credits, the user's own key, or a prompt for what's missing
+  // (docs/plans/byok-and-free-tier-plan.md §4). `readOnly` now only means
+  // "can't edit this diagram"; the plan is decided here.
+  const { isLoaded: authLoaded, isSignedIn, userId } = useAuth();
+  const settingsHydrated = useAiSettingsStore((s) => s.hasHydrated);
+  const settings = useAiSettingsStore((s) => settingsFor(s.byUser, userId));
+  const ownKey = activeOwnKey(settings);
+  const access = resolveAiAccess({
+    canEditDiagram: !readOnly,
+    isAuthLoading: !authLoaded || !settingsHydrated,
+    isSignedIn: !!isSignedIn,
+    plan,
+    source: settings.source,
+    ownKey,
+  });
+
+  // A Pro user out of credits (or told by the route they need a key) can open
+  // the same setup card a Free user sees.
+  const [setupRequested, setSetupRequested] = useState(false);
+  const showSetup = access.kind === "needs-key" || (setupRequested && access.kind === "credits");
+  const outOfCredits = access.kind === "credits" && access.outOfCredits;
+  const canSend = !showSetup && (access.kind === "byok" || (access.kind === "credits" && !outOfCredits));
+
+  // Read by the transport when a message is sent, so it always uses the
+  // decision on screen. Synced in an effect: refs can't be written in render.
+  const accessRef = useRef<AiAccess>(access);
+  const userIdRef = useRef(userId);
+  useEffect(() => {
+    accessRef.current = access;
+    userIdRef.current = userId;
+  });
 
   // Shown as a share of the month's allowance, never as a count. A credit is
   // a unit of cost, not a message (lib/ai-credits.ts) — a big multi-step edit
@@ -252,13 +338,28 @@ function AiChatPanelInner({
       body: () => {
         const { tables, relationships, enums, tableGroups, project } =
           useCanvasStore.getState();
+        const current = accessRef.current;
         return {
           dbml: generateDbmlFromCanvas(tables, relationships, {
             project,
             enums,
             tableGroups,
           }),
+          ...(current.kind === "byok"
+            ? { ai: { mode: "byok", provider: current.provider, model: current.model } }
+            : {}),
         };
+      },
+      // The user's own key travels in a header, never the body, and only on
+      // own-key turns. Read from the store at send time so it's never held in
+      // component state.
+      headers: (): Record<string, string> => {
+        const current = accessRef.current;
+        if (current.kind !== "byok") return {};
+        const key = activeOwnKey(
+          settingsFor(useAiSettingsStore.getState().byUser, userIdRef.current)
+        );
+        return key && key.provider === current.provider ? { [AI_KEY_HEADER]: key.apiKey } : {};
       },
     }),
     // Client-side tool execution: the server only declares tools (no
@@ -331,10 +432,15 @@ function AiChatPanelInner({
 
   // Focus the composer whenever the sidebar opens.
   useEffect(() => {
-    if (!isOpen || readOnly || outOfCredits) return;
+    if (!isOpen || !canSend) return;
     const raf = requestAnimationFrame(() => inputRef.current?.focus());
     return () => cancelAnimationFrame(raf);
-  }, [isOpen, readOnly, outOfCredits]);
+  }, [isOpen, canSend]);
+
+  // The route answers AI_KEY_REQUIRED when the plan changed under us (a lapsed
+  // subscription mid-session): offer key setup instead of a dead end.
+  const errorCode = aiChatErrorCode(error);
+  if (errorCode === "AI_KEY_REQUIRED" && !setupRequested) setSetupRequested(true);
 
   const handleClearChat = () => {
     if (readOnly || isBusy) return;
@@ -346,11 +452,7 @@ function AiChatPanelInner({
   };
 
   const handleSend = () => {
-    if (readOnly) {
-      useUpgradeToastStore.getState().trigger("ai-chat");
-      return;
-    }
-    if (outOfCredits) return;
+    if (!canSend) return;
     const text = input.trim();
     if (!text || isBusy) return;
     isNearBottomRef.current = true;
@@ -371,7 +473,16 @@ function AiChatPanelInner({
           <b>Luna AI</b>
           <small>Edits this diagram as you chat</small>
         </span>
-        {plan?.isPro && (
+        {access.kind === "byok" && (
+          <span
+            className={styles.keyBadge}
+            title={`Using your own ${AI_PROVIDERS[access.provider].label} key with ${access.model}`}
+          >
+            <KeyRound className="size-3" />
+            {AI_PROVIDERS[access.provider].models.find((m) => m.id === access.model)?.label ?? access.model}
+          </span>
+        )}
+        {access.kind === "credits" && (
           <span
             className={styles.credits}
             data-empty={outOfCredits}
@@ -387,6 +498,17 @@ function AiChatPanelInner({
             </span>
             {`${creditsPercent}%`}
           </span>
+        )}
+        {isSignedIn && !readOnly && (
+          <button
+            type="button"
+            onClick={() => useSettingsDialogStore.getState().open()}
+            className={styles.iconBtn}
+            title="AI settings"
+            aria-label="Open AI settings"
+          >
+            <Settings className="size-4" />
+          </button>
         )}
         {!readOnly && messages.length > 0 && (
           <button
@@ -416,7 +538,7 @@ function AiChatPanelInner({
           isNearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64;
         }}
       >
-        {messages.length === 0 && (
+        {messages.length === 0 && !showSetup && (
           <div className={styles.empty}>
             <div className={styles.intro}>
               <span className={`${styles.mark} ${styles.markLg}`}>
@@ -437,10 +559,7 @@ function AiChatPanelInner({
                     key={title}
                     type="button"
                     onClick={() => {
-                      if (readOnly) {
-                        useUpgradeToastStore.getState().trigger("ai-chat");
-                        return;
-                      }
+                      if (!canSend) return;
                       setInput(prompt);
                       inputRef.current?.focus();
                     }}
@@ -491,13 +610,42 @@ function AiChatPanelInner({
           </div>
         )}
 
-        {error && (
+        {showSetup && userId && (
+          <AiKeySetupCard
+            userId={userId}
+            isPro={plan?.isPro ?? false}
+            onCancel={
+              access.kind === "credits"
+                ? () => {
+                    setSetupRequested(false);
+                    clearError();
+                  }
+                : undefined
+            }
+            onSaved={() => {
+              setSetupRequested(false);
+              clearError();
+            }}
+          />
+        )}
+
+        {error && !showSetup && (
           <div className={styles.error}>
             <AlertCircle className="size-3.5" />
             <div className={styles.errorBody}>
               <span>{formatAiChatError(error)}</span>
               <div className={styles.errorActions}>
-                {!isBusy && !outOfCredits && messages.length > 0 && (
+                {errorCode && SETTINGS_ERROR_CODES.has(errorCode) && (
+                  <button
+                    type="button"
+                    className={styles.errorBtn}
+                    onClick={() => useSettingsDialogStore.getState().open()}
+                  >
+                    <Settings className="size-3" />
+                    AI settings
+                  </button>
+                )}
+                {!isBusy && canSend && messages.length > 0 && (
                   <button
                     type="button"
                     className={styles.errorBtn}
@@ -520,17 +668,29 @@ function AiChatPanelInner({
       </div>
 
       <div className={styles.composerWrap}>
-        {readOnly ? (
-          <button type="button" onClick={() => useUpgradeToastStore.getState().trigger("ai-chat")} className={styles.notice}>
+        {showSetup ? null : access.kind === "read-only" ? (
+          <div className={styles.notice}>
             <span className={styles.noticeIcon}>
               <Lock className="size-3.5" />
             </span>
             <span>
-              Chat is on Pro
-              <small>Upgrade to let Luna edit your diagrams.</small>
+              View only
+              <small>Luna can only change diagrams you can edit.</small>
             </span>
-            <span className={styles.noticeCta}>Upgrade</span>
-          </button>
+          </div>
+        ) : access.kind === "needs-sign-in" ? (
+          <SignInButton mode="modal">
+            <button type="button" className={styles.notice}>
+              <span className={styles.noticeIcon}>
+                <KeyRound className="size-3.5" />
+              </span>
+              <span>
+                Sign in to use Luna
+                <small>Free with your own AI key, or included with Pro.</small>
+              </span>
+              <span className={styles.noticeCta}>Sign in</span>
+            </button>
+          </SignInButton>
         ) : outOfCredits ? (
           <div className={styles.notice}>
             <span className={styles.noticeIcon}>
@@ -544,6 +704,16 @@ function AiChatPanelInner({
                   : `Resets on ${refillsOn}.`}
               </small>
             </span>
+            <button
+              type="button"
+              className={styles.noticeAction}
+              onClick={() => {
+                if (ownKey && userId) useAiSettingsStore.getState().setSource(userId, "byok");
+                else setSetupRequested(true);
+              }}
+            >
+              Use your own key
+            </button>
           </div>
         ) : (
           <div className={styles.composer}>
@@ -568,7 +738,7 @@ function AiChatPanelInner({
                 type="button"
                 className={isBusy ? styles.stop : styles.send}
                 onClick={isBusy ? () => void stop() : handleSend}
-                disabled={!isBusy && (!input.trim() || outOfCredits)}
+                disabled={!isBusy && (!input.trim() || !canSend)}
                 title={isBusy ? "Stop generating" : "Send"}
                 aria-label={isBusy ? "Stop generating" : "Send"}
               >
