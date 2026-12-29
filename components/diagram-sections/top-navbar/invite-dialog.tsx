@@ -34,6 +34,7 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useCanvasStore } from "@/store/useCanvasStore";
 import { useCloudSync } from "@/hooks/use-cloud-sync";
+import { forgetCloudDiagram } from "@/lib/cloud-sync-engine";
 import {
   canAssignRole,
   canLeaveDiagram,
@@ -226,6 +227,7 @@ export function InviteDialog({ open, onOpenChange, localId }: InviteDialogProps)
     try {
       await leaveDiagram({ diagramId: cloudId });
       useCanvasStore.getState().clearDiagramCloudLink(localId);
+      forgetCloudDiagram(localId);
       setConfirmLeave(false);
       onOpenChange(false);
     } catch (err) {

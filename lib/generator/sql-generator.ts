@@ -1,6 +1,7 @@
 import { exporter } from "@dbml/core";
 import type { Table, Relationship } from "@/store/useCanvasStore";
 import { generateDbmlFromCanvas, type DbmlSchemaMeta } from "@/lib/generator/dbml-generator";
+import { inferCardinality } from "@/lib/relationship-cardinality";
 
 export type SqlDialect = "postgres" | "mysql" | "mssql" | "oracle";
 
@@ -10,6 +11,32 @@ export const SQL_DIALECTS: { value: SqlDialect; label: string }[] = [
     { value: "mssql", label: "SQL Server" },
     { value: "oracle", label: "Oracle" },
 ];
+
+/**
+ * @dbml/core puts a one-to-one foreign key on the second table of the `Ref`,
+ * but the canvas keeps it on the source. Only the exporter's input is swapped:
+ * doing it in the DBML the user edits would flip the ends on every round trip.
+ */
+function referencedEndFirst(rel: Relationship, tables: Table[]): Relationship {
+    if (rel.cardinality !== "One to one") return rel;
+    const column = (tableId: string, columnId: string) =>
+        tables.find((t) => t.id === tableId)?.columns.find((c) => c.id === columnId);
+    const keyHolder = inferCardinality(
+        column(rel.sourceTableId, rel.sourceColumnId),
+        column(rel.targetTableId, rel.targetColumnId)
+    );
+    if (keyHolder === "Many to one") return rel; // the target already holds the key
+    return {
+        ...rel,
+        sourceTableId: rel.targetTableId,
+        sourceColumnId: rel.targetColumnId,
+        sourceColumnIds: rel.targetColumnIds,
+        targetTableId: rel.sourceTableId,
+        targetColumnId: rel.sourceColumnId,
+        targetColumnIds: rel.sourceColumnIds,
+        // The actions belong to the key, not to an end, so they stay as they are.
+    };
+}
 
 /**
  * Canvas schema -> SQL DDL, via the existing canvas -> DBML generator
@@ -23,7 +50,7 @@ export function generateSqlFromCanvas(
     dialect: SqlDialect,
     meta: DbmlSchemaMeta = {}
 ): string | null {
-    const dbml = generateDbmlFromCanvas(tables, relationships, meta);
+    const dbml = generateDbmlFromCanvas(tables, relationships.map((rel) => referencedEndFirst(rel, tables)), meta);
     try {
         return exporter.export(dbml, dialect);
     } catch {

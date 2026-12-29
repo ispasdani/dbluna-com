@@ -10,7 +10,7 @@ import { Button } from "./button";
 import { Container } from "./container";
 import { SubHeading } from "./subHeading";
 import { Logo } from "../uiJsxAssets/logo";
-import { LegalPlaceholder } from "./legal";
+import { COMPANY } from "@/constants/company";
 
 export const Footer = () => {
   const product = [
@@ -157,9 +157,21 @@ export const Footer = () => {
         <p className="text-footer-link text-sm">
           © 2026 DBLuna. All rights reserved.
         </p>
-        <p className="mt-4 text-sm md:mt-0">
-          <LegalPlaceholder>[Add real social links]</LegalPlaceholder>
-        </p>
+        {COMPANY.socialLinks.length > 0 && (
+          <div className="mt-4 flex gap-6 md:mt-0">
+            {COMPANY.socialLinks.map(({ label, href }) => (
+              <a
+                key={href}
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-footer-link text-sm font-medium"
+              >
+                {label}
+              </a>
+            ))}
+          </div>
+        )}
       </div>
     </Container>
   );

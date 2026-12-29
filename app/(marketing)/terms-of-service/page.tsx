@@ -3,8 +3,10 @@ import {
   LegalPage,
   LegalSection,
   LegalList,
-  LegalPlaceholder,
+  CompanyDetail,
+  CompanyEmail,
 } from "@/components/marketing-general/legal";
+import { LEGAL_LAST_UPDATED } from "@/lib/legal";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
@@ -12,11 +14,15 @@ export const metadata: Metadata = {
 
 export default function TermsOfServicePage() {
   return (
-    <LegalPage title="Terms of Service" lastUpdated="December 27, 2026">
+    <LegalPage title="Terms of Service" lastUpdated={LEGAL_LAST_UPDATED}>
       <p>
         These Terms of Service (&quot;Terms&quot;) govern your use of DBLuna,
-        operated by <LegalPlaceholder>[Company Legal Name]</LegalPlaceholder>.
-        By creating an account or using DBLuna, you agree to these Terms.
+        operated by <CompanyDetail field="legalName" />.
+        By using DBLuna, you agree to these Terms. When you sign in, we also ask
+        you to confirm that you agree, and we ask again if they change in a way
+        that matters. If you don&apos;t agree, don&apos;t use DBLuna. If you use
+        DBLuna for a company, you confirm you&apos;re allowed to accept these
+        Terms for it.
       </p>
 
       <LegalSection title="1. The service">
@@ -76,19 +82,17 @@ export default function TermsOfServicePage() {
         </p>
         <p>
           Subscriptions renew automatically until cancelled. If you cancel, you
-          keep Pro until the end of the period you&apos;ve paid for. Refunds are
-          handled on a case-by-case basis:{" "}
-          <LegalPlaceholder>[describe your refund policy]</LegalPlaceholder>.
+          keep Pro until the end of the period you&apos;ve paid for. Payments
+          aren&apos;t refundable, including for a period you only partly used,
+          unless we charged you by mistake, we end your paid plan early without
+          you having broken these Terms, or the law gives you a right to a
+          refund.
         </p>
         <p>
           If you&apos;re a consumer in the EU or UK, you can withdraw from a new
           subscription within 14 days of buying it by contacting us. If you
           started using Pro during that time, we may keep an amount
-          proportionate to the period you used it.{" "}
-          <LegalPlaceholder>
-            [Confirm with your lawyer, and check whether Clerk Billing&apos;s
-            checkout can collect consent to start immediately.]
-          </LegalPlaceholder>
+          proportionate to the period you used it.
         </p>
       </LegalSection>
 
@@ -156,7 +160,7 @@ export default function TermsOfServicePage() {
       <LegalSection title="8. Intellectual property">
         <p>
           DBLuna&apos;s software, design, and branding are owned by{" "}
-          <LegalPlaceholder>[Company Legal Name]</LegalPlaceholder>. These Terms
+          <CompanyDetail field="legalName" />. These Terms
           don&apos;t grant you any rights to our trademarks or source code
           beyond what&apos;s needed to use the service as intended.
         </p>
@@ -167,7 +171,14 @@ export default function TermsOfServicePage() {
           DBLuna is provided &quot;as is,&quot; without warranties of any kind.
           We don&apos;t guarantee the service will be uninterrupted, error-free,
           or fit for a particular purpose, or that AI-generated suggestions are
-          accurate. Nothing in this section limits any
+          accurate, or that SQL, DBML or other exports are correct for your
+          database. Review and test them before running them.
+        </p>
+        <p>
+          Diagrams that aren&apos;t synced exist only in your browser. Clearing
+          your browser data deletes them, and we can&apos;t recover them. Cloud
+          sync isn&apos;t a backup service, so export copies of the work you
+          can&apos;t afford to lose. Nothing in this section limits any
           statutory rights you have as a consumer that can&apos;t be waived
           under applicable law.
         </p>
@@ -181,52 +192,62 @@ export default function TermsOfServicePage() {
           that can&apos;t legally be limited, such as death, personal injury, or
           fraud.
         </p>
+        <p>
+          If we are liable to you, the total is limited to the amount you paid
+          us in the 12 months before the event that led to the claim. If
+          you&apos;re a consumer, this section applies only as far as the law of
+          your country allows.
+        </p>
       </LegalSection>
 
       <LegalSection title="11. Termination">
         <p>
           You can stop using DBLuna and delete your account at any time. We may
-          suspend or terminate accounts that violate these Terms.
+          suspend or terminate accounts that violate these Terms. We may also
+          stop offering DBLuna or part of it. If that ends a plan you&apos;ve
+          paid for, we&apos;ll refund the part you haven&apos;t used.
         </p>
       </LegalSection>
 
       <LegalSection title="12. Governing law">
         <p>
           These Terms are governed by the laws of{" "}
-          <LegalPlaceholder>[Governing Law / Country]</LegalPlaceholder>,
+          <CompanyDetail field="governingLaw" />,
           without regard to conflict-of-law principles. If you&apos;re a
           consumer based in the EU or UK, mandatory consumer-protection laws of
           your country of residence may still apply and take precedence over
-          this clause.
+          this clause, and you can bring a claim in the courts of that country.
         </p>
       </LegalSection>
 
       <LegalSection title="13. Changes to these Terms">
         <p>
           We may update these Terms from time to time. We&apos;ll update the
-          &quot;Last updated&quot; date above and, for material changes, do our
-          best to give you reasonable notice.
+          &quot;Last updated&quot; date above and, for material changes, ask you
+          to agree to the new version the next time you&apos;re signed in. We
+          keep a record of the version you agreed to and when.
         </p>
       </LegalSection>
 
-      <LegalSection title="14. Contact">
+      <LegalSection title="14. General">
+        <p>
+          If a court finds part of these Terms invalid, the rest still applies.
+          If we don&apos;t enforce a part of them right away, we can still do so
+          later. If you use DBLuna for a business, you agree to cover claims
+          that others make against us because you broke these Terms or the law.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="15. Contact">
         <p>
           Questions about these Terms? Reach us at{" "}
-          <LegalPlaceholder>[legal@dbluna.com]</LegalPlaceholder> or see our{" "}
+          <CompanyEmail /> or see our{" "}
           <a href="/contact" className="text-brand underline">
             Contact page
           </a>
           .
         </p>
       </LegalSection>
-
-      <p className="text-xs text-gray-400 dark:text-neutral-600">
-        This page is a starting point grounded in how DBLuna&apos;s product
-        actually works, not legal advice. Have it reviewed by a qualified
-        lawyer, and fill in the{" "}
-        <LegalPlaceholder>highlighted placeholders</LegalPlaceholder> with your
-        real business details, before relying on it.
-      </p>
     </LegalPage>
   );
 }

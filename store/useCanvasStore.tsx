@@ -149,6 +149,11 @@ export interface DiagramData {
   storage: DiagramStorageMode;
   cloudId: string | null; // Convex Id<"diagrams"> as a string, or null when storage === "local"
   lastSyncedAt: number | null; // epoch ms of last successful push or pull; null until first sync
+  /**
+   * Holds edits the cloud hasn't accepted yet. Saved, so it survives closing the
+   * tab. Undefined on diagrams last synced before this was recorded.
+   */
+  hasUnsentEdits?: boolean;
   tables: Table[];
   notes: Note[];
   areas: Area[];
@@ -236,6 +241,7 @@ type CanvasState = {
   // diagrams[id] entry's cloud fields without touching CanvasFields.
   setDiagramCloudLink: (id: string, cloudId: string, lastSyncedAt: number) => void;
   clearDiagramCloudLink: (id: string) => void;
+  setHasUnsentEdits: (id: string, value: boolean) => void;
   markCloudSynced: (id: string, remoteUpdatedAt: number) => void;
   findLocalIdByCloudId: (cloudId: string) => string | null;
   // Runtime-only (not persisted, see partialize) — mirrors the active
@@ -321,6 +327,7 @@ function snapshotFor(state: CanvasState, id: string): DiagramData | undefined {
       storage: existing?.storage ?? "local",
       cloudId: existing?.cloudId ?? null,
       lastSyncedAt: existing?.lastSyncedAt ?? null,
+      hasUnsentEdits: existing?.hasUnsentEdits,
     };
   }
   return state.diagrams[id];
@@ -365,6 +372,7 @@ export const useCanvasStore = create<CanvasState>()(
             storage: prevExisting?.storage ?? "local",
             cloudId: prevExisting?.cloudId ?? null,
             lastSyncedAt: prevExisting?.lastSyncedAt ?? null,
+            hasUnsentEdits: prevExisting?.hasUnsentEdits,
           };
         }
 
@@ -434,6 +442,7 @@ export const useCanvasStore = create<CanvasState>()(
               storage: "local",
               cloudId: null,
               lastSyncedAt: null,
+              hasUnsentEdits: false,
             },
           },
         });
@@ -505,7 +514,7 @@ export const useCanvasStore = create<CanvasState>()(
           return {
             diagrams: {
               ...s.diagrams,
-              [id]: { ...existing, storage: "cloud", cloudId, lastSyncedAt },
+              [id]: { ...existing, storage: "cloud", cloudId, lastSyncedAt, hasUnsentEdits: false },
             },
           };
         });
@@ -517,9 +526,16 @@ export const useCanvasStore = create<CanvasState>()(
           return {
             diagrams: {
               ...s.diagrams,
-              [id]: { ...existing, storage: "local", cloudId: null, lastSyncedAt: null },
+              [id]: { ...existing, storage: "local", cloudId: null, lastSyncedAt: null, hasUnsentEdits: false },
             },
           };
+        });
+      },
+      setHasUnsentEdits: (id, value) => {
+        set((s) => {
+          const existing = s.diagrams[id];
+          if (!existing || existing.hasUnsentEdits === value) return {};
+          return { diagrams: { ...s.diagrams, [id]: { ...existing, hasUnsentEdits: value } } };
         });
       },
       markCloudSynced: (id, remoteUpdatedAt) => {
@@ -1062,6 +1078,7 @@ export const useCanvasStore = create<CanvasState>()(
             storage: existing?.storage ?? "local",
             cloudId: existing?.cloudId ?? null,
             lastSyncedAt: existing?.lastSyncedAt ?? null,
+            hasUnsentEdits: existing?.hasUnsentEdits,
           };
         }
         // savingStatus/hasHydrated/readOnly/codeReadOnly/cloudSyncStatus/

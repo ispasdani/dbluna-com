@@ -12,6 +12,10 @@ export default defineSchema({
     createdAt: v.number(),
     updatedAt: v.optional(v.number()),
 
+    // The Terms version this user agreed to, and when (convex/legal.ts).
+    legalVersion: v.optional(v.string()),
+    legalAgreedAt: v.optional(v.number()),
+
     // Subscription fields
     subscriptionId: v.optional(v.string()),
     subscriptionStatus: v.optional(v.string()),

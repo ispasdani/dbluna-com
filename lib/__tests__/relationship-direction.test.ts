@@ -71,4 +71,21 @@ describe("relationship direction", () => {
       expect(generateDbmlFromCanvas(template.tables, template.relationships), template.name).not.toMatch(/^Ref: .* < /m);
     }
   });
+
+  it.each([
+    ["the foreign key", "orders", "o_user", "users", "u_id"],
+    ["the primary key", "users", "u_id", "orders", "o_user"],
+  ])("exports a one to one that starts at %s from the referencing table", (_, sourceTableId, sourceColumnId, targetTableId, targetColumnId) => {
+    useCanvasStore.getState().addRelationship({ sourceTableId, sourceColumnId, targetTableId, targetColumnId, cardinality: "One to one" });
+    expect(fkTable([only()])).toBe("orders");
+  });
+
+  it("exports the templates' one to one keys from the referencing table", () => {
+    for (const template of TEMPLATES) {
+      for (const rel of template.relationships.filter((r) => r.cardinality === "One to one")) {
+        const name = template.tables.find((t) => t.id === rel.sourceTableId)?.name;
+        expect(fkTable([rel], template.tables), `${template.name}: ${rel.name}`).toBe(name);
+      }
+    }
+  });
 });
