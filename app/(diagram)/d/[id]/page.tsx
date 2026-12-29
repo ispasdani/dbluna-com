@@ -74,7 +74,11 @@ export default function DiagramPage({ params }: PageProps) {
   );
 
   useDiagramAutoSave();
-  useCloudAutoSave(id, isCloudDiagram && capabilities.canEditCanvas);
+  useCloudAutoSave(
+    id,
+    isCloudDiagram && capabilities.canEditCanvas,
+    capabilities.readOnlyReason === "viewer-role" || capabilities.readOnlyReason === "owner-plan-lapsed"
+  );
   const { ready: cloudReady } = useCloudReconciliation(id); // must follow useCloudAutoSave
   usePresence(cloudId);
 

@@ -15,8 +15,9 @@ import {
 // the push and the conflict handling. Cloud sync is opt-in: `enabled` is false
 // unless the open diagram is a cloud one this user may edit, so a viewer
 // panning a shared diagram never sends a doomed mutation. Local persistence
-// (useDiagramAutoSave) is separate and always on.
-export function useCloudAutoSave(pageDiagramId: string, enabled: boolean) {
+// (useDiagramAutoSave) is separate and always on. `readOnly` is true only once
+// the server has said so; until then neither flag is set.
+export function useCloudAutoSave(pageDiagramId: string, enabled: boolean, readOnly: boolean) {
   const activeDiagramId = useCanvasStore((s) => s.activeDiagramId);
   const name = useCanvasStore((s) => (s.activeDiagramId ? s.diagrams[s.activeDiagramId]?.name : undefined));
   const tables = useCanvasStore((s) => s.tables);
@@ -29,8 +30,8 @@ export function useCloudAutoSave(pageDiagramId: string, enabled: boolean) {
   const camera = useEditorStore((s) => s.camera);
 
   useEffect(() => {
-    setCloudPushEnabled(enabled, pageDiagramId);
-  }, [enabled, pageDiagramId]);
+    setCloudPushEnabled(enabled, pageDiagramId, readOnly);
+  }, [enabled, pageDiagramId, readOnly]);
 
   // setDiagramId swaps the id and the content in one update, so the run where
   // the id changes is a load; every later run is a real change.

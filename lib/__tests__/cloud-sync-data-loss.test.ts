@@ -262,4 +262,85 @@ describe("cloud sync engine", () => {
     engine.noteCloudSaved("d1", sent, 200);
     expect(engine.hasUnsavedCloudEdits("d1")).toBe(true);
   });
+
+  describe("after closing and reopening the tab", () => {
+    /** Keeps only what is written to disk, then opens the diagram again. */
+    const reopen = (from: ReturnType<typeof remote>, { readOnly = false } = {}) => {
+      const saved = structuredClone(
+        useCanvasStore.persist.getOptions().partialize!(canvas()) as Pick<ReturnType<typeof canvas>, "diagrams">
+      );
+      engine.resetCloudSyncEngine();
+      useCanvasStore.setState({ activeDiagramId: null, diagrams: saved.diagrams });
+      engine.offerRemoteDiagram("d1", from);
+      canvas().setDiagramId("d1");
+      engine.openCloudDiagram("d1");
+      engine.setCloudPushEnabled(!readOnly, "d1", readOnly);
+    };
+    const editOffline = async () => {
+      push.mockResolvedValue({ ok: false, reason: "network" });
+      edit("users", "offline");
+      await settleTimers();
+      push.mockResolvedValue({ ok: false, reason: "conflict" });
+    };
+
+    it("keeps unsent edits and warns when someone else changed the diagram", async () => {
+      await editOffline();
+      reopen(remote([table("theirs")], Date.now() + 60_000));
+      expect(ids()).toEqual(["users", "offline"]);
+      await settleTimers();
+      expect(ids()).toEqual(["users", "offline"]);
+      expect(useConflictBannerStore.getState().visible).toBe(true);
+    });
+
+    it("sends unsent edits when nobody else changed the diagram", async () => {
+      await editOffline();
+      push.mockReset().mockResolvedValue({ ok: true, remoteUpdatedAt: 300 });
+      reopen(remote([table("users")], 100));
+      await settleTimers();
+      expect(pushedIds(0)).toEqual(["users", "offline"]);
+      expect(canvas().diagrams.d1.hasUnsentEdits).toBe(false);
+    });
+
+    it("sees that a save landed even though the tab closed before the answer", async () => {
+      await editOffline();
+      const landed = remote([table("users"), table("offline")], 500);
+      // Same content, with the keys in another order.
+      landed.data.tables = landed.data.tables.map((t) => Object.fromEntries(Object.entries(t).reverse()) as unknown as Table);
+      push.mockClear();
+      reopen(landed);
+      await settleTimers();
+      expect(useConflictBannerStore.getState().visible).toBe(false);
+      expect(canvas().diagrams.d1).toMatchObject({ hasUnsentEdits: false, lastSyncedAt: 500 });
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it("warns someone who can no longer edit, instead of showing an old copy", async () => {
+      await editOffline();
+      reopen(remote([table("theirs")], 500), { readOnly: true });
+      expect(ids()).toEqual(["users", "offline"]);
+      expect(useConflictBannerStore.getState().visible).toBe(true);
+    });
+
+    it("takes a newer copy when everything was sent, whatever the local clock says", async () => {
+      edit("users", "sent");
+      await settleTimers();
+      reopen(remote([table("theirs")], 500));
+      expect(ids()).toEqual(["theirs"]);
+    });
+  });
+
+  it("saves normally after leaving a conflicted diagram and saving it as a new one", async () => {
+    push.mockResolvedValue({ ok: false, reason: "conflict" });
+    edit("mine");
+    await settleTimers();
+    canvas().clearDiagramCloudLink("d1");
+    engine.forgetCloudDiagram("d1");
+    canvas().setDiagramCloudLink("d1", "cloud-new", 500);
+    engine.noteCloudCreated("d1", engine.buildCloudPayload("d1")!);
+    push.mockReset().mockResolvedValue({ ok: true, remoteUpdatedAt: 600 });
+    edit("mine", "more");
+    await settleTimers();
+    expect(push.mock.calls.map((c) => c[0])).toEqual(["cloud-new"]);
+    expect(canvas().cloudSyncStatus).toBe("synced");
+  });
 });

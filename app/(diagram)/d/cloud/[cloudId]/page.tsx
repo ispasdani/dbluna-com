@@ -73,6 +73,7 @@ export default function CloudDiagramBootstrapPage({ params }: PageProps) {
         storage: "cloud",
         cloudId,
         lastSyncedAt: result.remoteUpdatedAt,
+        hasUnsentEdits: false,
       });
       useEditorStore.getState().setCameraForDiagram(newLocalId, result.camera);
       router.replace(`/d/${newLocalId}`);

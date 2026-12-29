@@ -16,8 +16,6 @@ const DEBOUNCE_MS = 1500;
 
 type RemoteDiagram = ReturnType<typeof mapCloudDoc>;
 
-/** Diagrams whose content changed since the cloud last accepted or sent it. */
-const unsaved = new Set<string>();
 /** What the cloud held at server time `at`, per diagram, as of this session. */
 const baselines = new Map<string, { signature: string; at: number }>();
 /** Diagrams whose push was refused as stale; only a reload clears it. */
@@ -28,6 +26,8 @@ const heldRemotes = new Map<string, RemoteDiagram>();
 const queued = new Set<string>();
 
 let enabled = false;
+/** The page diagram, once the server has said this user may not edit it. */
+let readOnlyId: string | null = null;
 let timer: { id: string; handle: ReturnType<typeof setTimeout> } | null = null;
 let inFlight: string | null = null;
 let draftOpen = false;
@@ -36,6 +36,14 @@ let discardDraft: (() => void) | null = null;
 // The open diagram's content as last loaded, merged or reported. Anything else
 // on the canvas is an edit, whether or not React has reported it yet.
 let knownContent: readonly unknown[] | null = null;
+
+/**
+ * Whether the diagram's content changed since the cloud last accepted or sent
+ * it. Kept on the diagram itself, so edits that never went up (offline, or the
+ * tab was closed) still count as unsaved the next time it is opened.
+ */
+const isUnsaved = (id: string) => Boolean(useCanvasStore.getState().diagrams[id]?.hasUnsentEdits);
+const setUnsaved = (id: string, value: boolean) => useCanvasStore.getState().setHasUnsentEdits(id, value);
 
 const isActive = (id: string) => useCanvasStore.getState().activeDiagramId === id;
 
@@ -70,6 +78,24 @@ function currentSignature(id: string): string | null {
   return payload && signatureOf(payload);
 }
 
+/** JSON with sorted keys and no undefined: Convex doesn't keep key order. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_, v) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : v
+  );
+}
+
+/** Whether the local copy and `remote` hold the same diagram, camera aside. */
+function sameContent(id: string, remote: RemoteDiagram): boolean {
+  const local = getDiagramSnapshot(id);
+  if (!local) return false;
+  const pick = ({ name, tables, notes, areas, relationships, enums, tableGroups, project }: typeof remote.data) =>
+    canonical({ name, tables, notes, areas, relationships, enums, tableGroups, project });
+  return pick(local) === pick(remote.data);
+}
+
 function clearTimer(id?: string) {
   if (!timer || (id !== undefined && timer.id !== id)) return;
   clearTimeout(timer.handle);
@@ -77,7 +103,7 @@ function clearTimer(id?: string) {
 }
 
 export function hasUnsavedCloudEdits(id: string): boolean {
-  return unsaved.has(id) || conflicted.has(id) || (draftOpen && isActive(id));
+  return isUnsaved(id) || conflicted.has(id) || (draftOpen && isActive(id));
 }
 
 // ── Local → cloud ────────────────────────────────────────────────────────────
@@ -105,7 +131,7 @@ export function noteContentChange() {
   const now = liveContent();
   if (knownContent?.every((ref, i) => ref === now[i])) return;
   knownContent = now;
-  unsaved.add(id);
+  setUnsaved(id, true);
   arm(id);
 }
 
@@ -132,7 +158,7 @@ async function pushOne(id: string): Promise<void> {
   const diagram = getDiagramSnapshot(id);
   const payload = buildCloudPayload(id);
   if (!payload || diagram?.storage !== "cloud" || !diagram.cloudId) {
-    unsaved.delete(id);
+    setUnsaved(id, false);
     return;
   }
 
@@ -155,7 +181,7 @@ async function pushOne(id: string): Promise<void> {
       baselines.set(id, { signature, at: result.remoteUpdatedAt });
       store.markCloudSynced(id, result.remoteUpdatedAt);
       settle(id, signature);
-    } else if (result.reason === "conflict" && !unsaved.has(id) && baselines.has(id)) {
+    } else if (result.reason === "conflict" && !isUnsaved(id) && baselines.has(id)) {
       // Only the camera was unsaved, so the remote copy can simply be taken.
       if (isActive(id)) store.setCloudSyncStatus("idle");
       tryMerge(id);
@@ -167,10 +193,10 @@ async function pushOne(id: string): Promise<void> {
 
 /** The cloud holds `signature`; anything newer on the canvas stays unsaved. */
 function settle(id: string, signature: string) {
-  if (currentSignature(id) === signature) unsaved.delete(id);
+  if (currentSignature(id) === signature) setUnsaved(id, false);
   if (isActive(id) && timer?.id !== id && !queued.has(id)) {
     useCanvasStore.getState().setCloudSyncErrorReason(null);
-    useCanvasStore.getState().setCloudSyncStatus(unsaved.has(id) ? "saving" : "synced");
+    useCanvasStore.getState().setCloudSyncStatus(isUnsaved(id) ? "saving" : "synced");
   }
   tryMerge(id);
 }
@@ -209,13 +235,18 @@ export function retryCloudPush() {
   arm(id);
 }
 
-/** Whether this user may write to the open cloud diagram right now. */
-export function setCloudPushEnabled(next: boolean, pageDiagramId: string) {
+/**
+ * Whether this user may write to the open cloud diagram right now. `readOnly`
+ * means the server refused, as opposed to not having answered yet.
+ */
+export function setCloudPushEnabled(next: boolean, pageDiagramId: string, readOnly = false) {
   enabled = next;
+  readOnlyId = readOnly ? pageDiagramId : null;
+  if (readOnly) tryMerge(pageDiagramId);
   const id = useCanvasStore.getState().activeDiagramId;
   if (next) {
     // Edits made while access was still resolving, or that failed to send.
-    if (id && id === pageDiagramId && unsaved.has(id)) arm(id);
+    if (id && id === pageDiagramId && isUnsaved(id)) arm(id);
     return;
   }
   // Moving to another diagram: the old one's edits still have to go up.
@@ -234,7 +265,8 @@ export function openCloudDiagram(id: string | null) {
   useConflictBannerStore.getState().dismiss();
   if (!id) return;
   conflicted.delete(id);
-  if (unsaved.has(id)) arm(id);
+  if (isUnsaved(id)) arm(id);
+  tryMerge(id);
 }
 
 /** A local diagram was just uploaded; `uploaded` is exactly what was sent. */
@@ -242,8 +274,8 @@ export function noteCloudCreated(id: string, uploaded: CloudDiagramPayload) {
   const signature = signatureOf(uploaded);
   baselines.set(id, { signature, at: getDiagramSnapshot(id)?.lastSyncedAt ?? 0 });
   // Edits made during the upload: sent as soon as pushing is enabled.
-  if (currentSignature(id) === signature) unsaved.delete(id);
-  else unsaved.add(id);
+  if (currentSignature(id) === signature) setUnsaved(id, false);
+  else setUnsaved(id, true);
 }
 
 /** Something other than a push (Save version) stored `uploaded` in the cloud. */
@@ -257,7 +289,7 @@ export function noteCloudSaved(id: string, uploaded: CloudDiagramPayload, at: nu
 /** The diagram no longer has a cloud copy. */
 export function forgetCloudDiagram(id: string) {
   clearTimer(id);
-  unsaved.delete(id);
+  setUnsaved(id, false);
   baselines.delete(id);
   conflicted.delete(id);
   heldRemotes.delete(id);
@@ -294,10 +326,19 @@ function tryMerge(id: string) {
   }
   // An applied draft gets here before React has reported what it wrote.
   if (isActive(id)) noteContentChange();
-  if (inFlight === id || hasUnsavedCloudEdits(id)) return;
-  // Without a baseline from this session, the local copy may hold edits from an
-  // earlier one that never went up; its timestamp is the only evidence.
-  if (!baselines.has(id) && remote.remoteUpdatedAt <= diagram.updatedAt) return;
+  if (inFlight === id) return;
+  // The push landed but the tab closed before the answer did.
+  if (isUnsaved(id) && !draftOpen && sameContent(id, remote)) {
+    applyRemoteDiagram(id, remote);
+    return;
+  }
+  if (hasUnsavedCloudEdits(id)) {
+    // These edits can never go up, so no push will report the conflict.
+    if (readOnlyId === id && isActive(id)) useConflictBannerStore.getState().trigger();
+    return;
+  }
+  // Synced before unsent edits were recorded: the timestamp is the only evidence.
+  if (diagram.hasUnsentEdits === undefined && !baselines.has(id) && remote.remoteUpdatedAt <= diagram.updatedAt) return;
   applyRemoteDiagram(id, remote);
 }
 
@@ -314,7 +355,7 @@ export function applyRemoteDiagram(id: string, remote: RemoteDiagram) {
   clearTimer(id);
   queued.delete(id);
   heldRemotes.delete(id);
-  unsaved.delete(id);
+  setUnsaved(id, false);
   conflicted.delete(id);
   if (isActive(id)) discardDraft?.();
 
@@ -327,6 +368,7 @@ export function applyRemoteDiagram(id: string, remote: RemoteDiagram) {
     storage: "cloud",
     cloudId: local.cloudId,
     lastSyncedAt: remote.remoteUpdatedAt,
+    hasUnsentEdits: false,
   });
   if (isActive(id)) {
     // Keep this user's view: a collaborator's edit shouldn't move their canvas.
@@ -343,8 +385,9 @@ export function applyRemoteDiagram(id: string, remote: RemoteDiagram) {
 /** Test-only: module state outlives a test file's store resets. */
 export function resetCloudSyncEngine() {
   clearTimer();
-  for (const s of [unsaved, baselines, conflicted, heldRemotes, queued]) s.clear();
+  for (const s of [baselines, conflicted, heldRemotes, queued]) s.clear();
   enabled = false;
+  readOnlyId = null;
   inFlight = null;
   draftOpen = false;
   discardDraft = null;
