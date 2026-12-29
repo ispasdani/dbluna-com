@@ -44,7 +44,7 @@ npm run build
 | `app/(marketing)` | Home, pricing, blog, about, contact, legal pages. Public. |
 | `app/(diagram)/d` | The editor. `/d/[id]` a diagram, `/d/view#…` a share link (public), `/d/cloud/[cloudId]` opens a cloud diagram on a new device, `/d/join` accepts an invite. |
 | `app/(desktop)` | An unfinished page for the Electron experiment. Not part of the web app. |
-| `app/api` | `ai-chat` (the assistant), `import-schema` (live PostgreSQL and SQL Server), `import-bacpac`. |
+| `app/api` | `ai-chat` (the assistant), `import-schema` (live PostgreSQL and SQL Server). |
 | `components/diagram-sections` | Canvas, toolbar, top navbar and its dialogs. |
 | `components/diagram-general` | Dock panels (Tables, Relationships, Code, Issues, Templates, Schemas…), AI chat panel, capabilities context. |
 | `components/documentation` | The DBML Docs site and the Reporting Handoff export. |
