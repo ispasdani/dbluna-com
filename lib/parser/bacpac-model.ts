@@ -148,6 +148,7 @@ function buildModel(roots: ModelElement[]) {
   const objectKinds = new Map<string, NonNullable<SqlServerObject["kind"]>>([
     ["SqlUserDefinedDataType", "Type"], ["SqlUserDefinedType", "Type"], ["SqlTableType", "Type"],
     ["SqlProcedure", "Procedure"], ["SqlScalarFunction", "Function"], ["SqlTableValuedFunction", "Function"],
+    ["SqlInlineTableValuedFunction", "Function"], ["SqlMultiStatementTableValuedFunction", "Function"],
     ["SqlDmlTrigger", "Trigger"], ["SqlDdlTrigger", "Trigger"],
     ["SqlSequence", "Sequence"], ["SqlSynonym", "Synonym"],
   ]);

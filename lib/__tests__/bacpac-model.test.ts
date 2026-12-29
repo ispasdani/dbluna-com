@@ -192,3 +192,28 @@ it("explains files it can't read", async () => {
     readBacpacFile(await zipOf("model.xml", `<Model>${" ".repeat(100_000)}</Model>`), 50_000),
   ).rejects.toThrow(/too large/);
 });
+
+it("reads table-valued functions without mistaking their result columns for a table", async () => {
+  const fn = (type: string, name: string, columnType: string) => `<Element Type="${type}" Name="[dbo].[${name}]">
+    <Relationship Name="BodyDependencies"><Entry><References Name="[dbo].[Orders]"/></Entry></Relationship>
+    <Relationship Name="Columns"><Entry><Element Type="${columnType}" Name="[dbo].[${name}].[Id]"/></Entry></Relationship>
+    <Relationship Name="FunctionBody"><Entry><Element Type="SqlScriptFunctionImplementation">
+      <Property Name="BodyScript"><Value><![CDATA[SELECT Id FROM dbo.Orders]]></Value></Property>
+    </Element></Entry></Relationship>
+  </Element>`;
+  const model = await parseBacpacModel([`<Model>
+    ${fn("SqlInlineTableValuedFunction", "OpenOrders", "SqlComputedColumn")}
+    ${fn("SqlMultiStatementTableValuedFunction", "OrderScores", "SqlSimpleColumn")}
+    <Element Type="SqlPrimaryKeyConstraint">
+      <Relationship Name="ColumnSpecifications"><Entry><Element Type="SqlIndexedColumnSpecification">
+        <Relationship Name="Column"><Entry><References Name="[dbo].[OrderScores].[Id]"/></Entry></Relationship>
+      </Element></Entry></Relationship>
+    </Element>
+  </Model>`]);
+  expect(model.objects).toEqual(["OpenOrders", "OrderScores"].map((name) => ({
+    kind: "Function", schema: "dbo", name,
+    definition: "SELECT Id FROM dbo.Orders", dependencies: ["dbo.Orders"],
+  })));
+  expect(model.tables).toEqual([]);
+  expect(model.unsupportedObjects).toBe(0);
+});
