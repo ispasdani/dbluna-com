@@ -19,6 +19,9 @@ import {
   creditsRemainingPercent,
   creditsToUsd,
   estimateTokens,
+  nextAiTurnWindow,
+  AI_TURNS_PER_MINUTE,
+  AI_RATE_LIMIT_WINDOW_MS,
 } from "@/lib/ai-credits";
 
 describe("ai credit economics", () => {
@@ -286,5 +289,29 @@ describe("creditsRemainingPercent", () => {
 
   it("clamps a topped-up balance above the allowance to 100%", () => {
     expect(creditsRemainingPercent(AI_CHAT_MONTHLY_CREDITS * 2)).toBe(100);
+  });
+});
+
+describe("nextAiTurnWindow", () => {
+  const now = 1_000_000_000;
+
+  it("opens a fresh window for a user with no history", () => {
+    expect(nextAiTurnWindow({}, now)).toEqual({ aiTurnWindowStart: now, aiTurnsInWindow: 1 });
+  });
+
+  it("counts turns inside the window and refuses past the limit", () => {
+    const start = now - 1_000;
+    expect(nextAiTurnWindow({ aiTurnWindowStart: start, aiTurnsInWindow: 3 }, now)).toEqual({
+      aiTurnWindowStart: start,
+      aiTurnsInWindow: 4,
+    });
+    expect(
+      nextAiTurnWindow({ aiTurnWindowStart: start, aiTurnsInWindow: AI_TURNS_PER_MINUTE }, now)
+    ).toBeNull();
+  });
+
+  it("starts over once the window has passed", () => {
+    const stale = { aiTurnWindowStart: now - AI_RATE_LIMIT_WINDOW_MS, aiTurnsInWindow: 99 };
+    expect(nextAiTurnWindow(stale, now)).toEqual({ aiTurnWindowStart: now, aiTurnsInWindow: 1 });
   });
 });

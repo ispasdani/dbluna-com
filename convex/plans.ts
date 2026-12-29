@@ -42,6 +42,13 @@ export const seed = internalMutation({
           diagramLimit: FREE_MAX_DIAGRAMS,
           tablesPerDiagram: FREE_MAX_TABLES_PER_DIAGRAM,
           collaborators: 0,
+          // Descriptive only; access is decided by guards.ts and the routes
+          // (docs/plans/byok-and-free-tier-plan.md).
+          cloudSync: false,
+          docs: true,
+          serverImports: false,
+          aiCredits: false,
+          aiOwnKey: true,
         },
       },
       {
@@ -51,6 +58,11 @@ export const seed = internalMutation({
           diagramLimit: null,
           tablesPerDiagram: null,
           collaborators: 5,
+          cloudSync: true,
+          docs: true,
+          serverImports: true,
+          aiCredits: true,
+          aiOwnKey: true,
         },
       },
       {
@@ -60,6 +72,11 @@ export const seed = internalMutation({
           diagramLimit: null,
           tablesPerDiagram: null,
           collaborators: null,
+          cloudSync: true,
+          docs: true,
+          serverImports: true,
+          aiCredits: true,
+          aiOwnKey: true,
         },
       },
     ];

@@ -792,6 +792,74 @@
   }
 }
 
+// "Your own key" chip in the header, in place of the credits gauge.
+.keyBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  max-width: 150px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  svg {
+    flex: none;
+  }
+}
+
+// Key setup, shown in place of the chat until Luna has a way to pay.
+.setup {
+  display: grid;
+  gap: 16px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--dock-header);
+}
+
+.setupAlt {
+  justify-self: center;
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  text-decoration: none;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--primary);
+    text-decoration: underline;
+  }
+}
+
+.noticeAction {
+  margin-left: auto;
+  flex: none;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover {
+    border-color: color-mix(in oklab, var(--primary) 40%, var(--border));
+  }
+}
+
 // Read-only / out-of-credits replacements for the composer.
 .notice {
   display: flex;

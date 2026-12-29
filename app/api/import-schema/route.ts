@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
-import { fetchQuery } from "convex/nextjs";
+import { fetchMutation, fetchQuery } from "convex/nextjs";
+import { ConvexError } from "convex/values";
 import { api } from "@/convex/_generated/api";
 import { EDITING_GATE_ENABLED } from "@/lib/feature-flags";
 import { resolvePublicHost, validatePort } from "@/lib/network-guard";
@@ -309,8 +310,8 @@ export async function POST(req: NextRequest) {
 
   // Mirrors canEditCanvas on /d/[id]: with the gate off, every signed-in user
   // has Pro capabilities and may import.
+  const token = (await getToken({ template: "convex" })) ?? undefined;
   if (EDITING_GATE_ENABLED) {
-    const token = (await getToken({ template: "convex" })) ?? undefined;
     const { isPro } = await fetchQuery(api.users.getCurrentUserPlan, {}, { token });
     if (!isPro) {
       return NextResponse.json(
@@ -360,6 +361,28 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { success: false, error: err instanceof Error ? err.message : "Invalid port." },
       { status: 400 },
+    );
+  }
+
+  // Counted before any lookup or connection: the route answers whether a host
+  // and port responded, so unlimited it would scan the internet from our IP
+  // (lib/rate-limits.ts).
+  try {
+    await fetchMutation(api.users.noteDatabaseImport, {}, { token });
+  } catch (err) {
+    const rateLimited =
+      err instanceof ConvexError &&
+      typeof err.data === "object" &&
+      err.data !== null &&
+      (err.data as { code?: unknown }).code === "RATE_LIMITED";
+    return NextResponse.json(
+      {
+        success: false,
+        error: rateLimited
+          ? "Too many database imports in the last hour. Try again later."
+          : "Could not start the import right now.",
+      },
+      { status: rateLimited ? 429 : 503 },
     );
   }
 

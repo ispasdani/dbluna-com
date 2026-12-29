@@ -18,6 +18,8 @@
 // lib/__tests__/ai-credits.test.ts asserts the derived worst case still fits
 // the budget, so widening any limit fails CI instead of quietly eating margin.
 
+import { nextFixedWindow } from "./rate-limits";
+
 /**
  * Pinned model, matching app/api/ai-chat/route.ts. Never a `-latest` alias:
  * Google hot-swaps those with two weeks' notice, which silently re-prices
@@ -187,6 +189,24 @@ export const MAX_MONTHLY_AI_COST_USD = creditsToUsd(
  */
 export const AI_TURNS_PER_MINUTE = 10;
 export const AI_RATE_LIMIT_WINDOW_MS = 60_000;
+
+/**
+ * The fixed-window check behind both `reserveAiCredit` (credits) and
+ * `noteAiTurn` (own key), so a user switching between the two shares one
+ * limit. Returns the fields to write when the turn is allowed, or null.
+ */
+export function nextAiTurnWindow(
+  user: { aiTurnWindowStart?: number; aiTurnsInWindow?: number },
+  now: number
+): { aiTurnWindowStart: number; aiTurnsInWindow: number } | null {
+  const next = nextFixedWindow(
+    { start: user.aiTurnWindowStart, count: user.aiTurnsInWindow },
+    now,
+    AI_TURNS_PER_MINUTE,
+    AI_RATE_LIMIT_WINDOW_MS
+  );
+  return next && { aiTurnWindowStart: next.start, aiTurnsInWindow: next.count };
+}
 
 /**
  * Org-wide monthly credit ceiling — the circuit breaker for a *bug*, not for

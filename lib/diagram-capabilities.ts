@@ -38,9 +38,13 @@ export interface DiagramCapabilities {
   diagramCap: number | null;
   /** Dock tabs rendered at all (not just enabled). */
   visibleTabs: TabId[];
-  /** Luna AI sidebar + floating button (requires personal Pro credits AND diagram edit access). */
+  /**
+   * Luna AI may edit this diagram: plain edit access, no plan check. Whether
+   * the user pays with credits or their own key, or is asked for one, is
+   * decided in the panel (lib/ai/ai-access.ts).
+   */
   canUseAiChat: boolean;
-  /** DBML Docs workspace mode (Pro only, or Pro-entitled cloud diagrams). */
+  /** DBML Docs workspace mode (every local diagram; cloud diagrams need a Pro owner or user). */
   canUseDocsMode: boolean;
 }
 
@@ -64,10 +68,11 @@ export function canRoleEditDiagram(
  * Resolves editor capabilities for `/d/[id]`:
  * - Local diagrams (`!isCloudDiagram`): both anonymous visitors and signed-in
  *   Free accounts get the full visual canvas, two-way Code editor, all side
- *   panels, local exports, and URL share links, capped at `FREE_MAX_DIAGRAMS`
- *   (5) and `FREE_MAX_TABLES_PER_DIAGRAM` (20). Pro unlocks unlimited
- *   diagrams/tables, Cloud Sync, Collaboration, Version History, DBML Docs,
- *   Schema Import, and Luna AI.
+ *   panels, DBML Docs, local exports, local file imports and URL share links,
+ *   capped at `FREE_MAX_DIAGRAMS` (5) and `FREE_MAX_TABLES_PER_DIAGRAM` (20).
+ *   Pro unlocks unlimited diagrams/tables, Cloud Sync, Collaboration, Version
+ *   History, server-side imports (live databases, BACPAC) and Luna AI credits
+ *   (Luna with their own key is open to anyone signed in).
  * - Cloud diagrams (`isCloudDiagram`): matches `requireProDiagramEditor`
  *   (caller's diagram role + diagram owner's Pro plan), and cleanly locks a
  *   cached cloud diagram if the browser signs out (`sign-in-required`).
@@ -96,8 +101,9 @@ export function resolveDiagramCapabilities({
       tableCap: effectiveUserIsPro ? null : FREE_MAX_TABLES_PER_DIAGRAM,
       diagramCap,
       visibleTabs: ALL_TAB_IDS,
-      canUseAiChat: effectiveUserIsPro,
-      canUseDocsMode: effectiveUserIsPro,
+      canUseAiChat: true,
+      // Built in the browser from the local diagram; costs us nothing.
+      canUseDocsMode: true,
     };
   }
 
@@ -157,7 +163,7 @@ export function resolveDiagramCapabilities({
     tableCap: effectiveOwnerIsPro ? null : FREE_MAX_TABLES_PER_DIAGRAM,
     diagramCap,
     visibleTabs: canEditDiagram ? ALL_TAB_IDS : FREE_TAB_IDS,
-    canUseAiChat: effectiveUserIsPro && canEditDiagram,
+    canUseAiChat: canEditDiagram,
     canUseDocsMode: effectiveOwnerIsPro || effectiveUserIsPro,
   };
 }

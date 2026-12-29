@@ -5,6 +5,8 @@ import {
   createRouteMatcher,
   type ClerkMiddlewareAuth,
 } from "@clerk/nextjs/server";
+import { buildContentSecurityPolicy, generateCspNonce } from "@/lib/csp";
+import { isCrossSiteRequest } from "@/lib/request-origin";
 
 // Public routes that don't require sign-in — includes `/d` and `/d/[id]` so
 // visitors can use the local-first editor immediately without an account.
@@ -50,6 +52,14 @@ export default clerkMiddleware(
     // (rather than a browser sign-in redirect), as defense-in-depth alongside
     // each route handler's own auth & plan checks.
     if (isApiRoute(req)) {
+      // Our pages are the only legitimate callers of /api (lib/request-origin.ts).
+      if (req.method !== "GET" && req.method !== "HEAD" && isCrossSiteRequest(req.headers)) {
+        return NextResponse.json(
+          { success: false, error: "Cross-site requests are not allowed." },
+          { status: 403 },
+        );
+      }
+
       const { userId } = await auth();
       if (!userId) {
         return NextResponse.json(
@@ -65,9 +75,39 @@ export default clerkMiddleware(
       await auth.protect();
     }
 
-    return NextResponse.next();
+    return withContentSecurityPolicy(req);
   }
 );
+
+// CSP_REPORT_ONLY=true sends the policy as Content-Security-Policy-Report-Only,
+// so a new deployment can be watched for violations before it enforces.
+const CSP_HEADER =
+  process.env.CSP_REPORT_ONLY === "true"
+    ? "Content-Security-Policy-Report-Only"
+    : "Content-Security-Policy";
+
+/**
+ * Page responses get a per-request nonce policy (lib/csp.ts). The nonce goes on
+ * the *request* as well: Next.js reads it from there to stamp its own scripts,
+ * and ClerkProvider (with `dynamic`, in app/layout.tsx) reads `x-nonce`.
+ */
+function withContentSecurityPolicy(req: NextRequest): NextResponse {
+  const nonce = generateCspNonce();
+  const policy = buildContentSecurityPolicy({
+    nonce,
+    isDev: process.env.NODE_ENV === "development",
+    clerkPublishableKey: process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
+    convexUrl: process.env.NEXT_PUBLIC_CONVEX_URL,
+  });
+
+  const requestHeaders = new Headers(req.headers);
+  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set(CSP_HEADER, policy);
+
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  response.headers.set(CSP_HEADER, policy);
+  return response;
+}
 
 export const config = {
   matcher: [

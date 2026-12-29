@@ -2,9 +2,11 @@
 
 import { SignInButton, SignedIn, SignedOut, UserButton } from "@clerk/nextjs";
 import { useConvexAuth, useQuery } from "convex/react";
-import { CreditCard, Sparkles } from "lucide-react";
+import { CreditCard, Settings, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/convex/_generated/api";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { useSettingsDialogStore } from "@/store/useSettingsDialogStore";
 
 // Clerk renders its popover in a portal on <body>, which is exactly where
 // themeProviders/platformPaletteProvider sets data-palette — so pointing
@@ -38,6 +40,11 @@ export function UserMenu() {
       <SignedIn>
         <UserButton appearance={appearance} userProfileProps={{ appearance }}>
           <UserButton.MenuItems>
+            <UserButton.Action
+              label="Settings"
+              labelIcon={<Settings className="w-4 h-4" />}
+              onClick={() => useSettingsDialogStore.getState().open()}
+            />
             {isPro ? (
               <UserButton.Action
                 label="Manage plan"
@@ -64,6 +71,8 @@ export function UserMenu() {
           </Button>
         </SignInButton>
       </SignedOut>
+      {/* Opened from the menu above and from the gear in Luna's panel. */}
+      <SettingsDialog />
     </>
   );
 }

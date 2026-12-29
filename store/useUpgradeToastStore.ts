@@ -8,8 +8,7 @@ export type UpgradePromptReason =
   | "collaboration"
   | "history"
   | "docs"
-  | "import"
-  | "ai-chat";
+  | "import";
 
 interface UpgradeToastState {
   visible: boolean;

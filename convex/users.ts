@@ -21,14 +21,20 @@ import {
 import { buildExistingUserProfilePatch } from "../lib/user-sync";
 import {
   AI_CHAT_MONTHLY_CREDITS,
-  AI_RATE_LIMIT_WINDOW_MS,
-  AI_TURNS_PER_MINUTE,
   MAX_CREDITS_PER_TURN,
   RESERVATION_TTL_MS,
   creditPeriodKey,
   effectiveCredits,
+  nextAiTurnWindow,
   settlementCharge,
 } from "../lib/ai-credits";
+import {
+  DB_IMPORT_WINDOW_MS,
+  DB_IMPORTS_PER_HOUR,
+  KEY_CHECK_WINDOW_MS,
+  KEY_CHECKS_PER_HOUR,
+  nextFixedWindow,
+} from "../lib/rate-limits";
 
 // Helpers
 const now = () => Date.now();
@@ -132,11 +138,8 @@ export const reserveAiCredit = mutation({
     await assertGlobalCapacity(ctx);
 
     const now = Date.now();
-    const windowStart = user.aiTurnWindowStart ?? 0;
-    const withinWindow = now - windowStart < AI_RATE_LIMIT_WINDOW_MS;
-    const turnsSoFar = withinWindow ? (user.aiTurnsInWindow ?? 0) : 0;
-
-    if (turnsSoFar >= AI_TURNS_PER_MINUTE) {
+    const turnWindow = nextAiTurnWindow(user, now);
+    if (!turnWindow) {
       throw new ConvexError({ code: "RATE_LIMITED" });
     }
 
@@ -171,8 +174,7 @@ export const reserveAiCredit = mutation({
     await ctx.db.patch(user._id, {
       credits: remaining - reserved,
       creditsPeriodKey: periodKey,
-      aiTurnWindowStart: withinWindow ? windowStart : now,
-      aiTurnsInWindow: turnsSoFar + 1,
+      ...turnWindow,
     });
     await recordSpend(ctx, reserved);
 
@@ -187,6 +189,84 @@ export const reserveAiCredit = mutation({
     await pruneExpiredReservations(ctx, user._id, now);
 
     return { remaining: remaining - reserved, reserved, reservationId };
+  },
+});
+
+/**
+ * Counts an AI turn (or key check) made with the user's *own* API key against
+ * the per-user rate limit. Nothing else: no Pro check, no credits, no
+ * reservation, and nothing recorded towards the org-wide spend breaker — the
+ * user's provider bills them, so none of that applies. What it protects is
+ * our route's compute.
+ *
+ * Shares the window with `reserveAiCredit`, so a Pro user switching between
+ * credits and their own key still gets one limit, not two.
+ */
+export const noteAiTurn = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const user = await requireSignedIn(ctx);
+
+    const turnWindow = nextAiTurnWindow(user, Date.now());
+    if (!turnWindow) {
+      throw new ConvexError({ code: "RATE_LIMITED" });
+    }
+
+    await ctx.db.patch(user._id, turnWindow);
+  },
+});
+
+/**
+ * Counts a live database import (`/api/import-schema`) against its hourly
+ * limit, before the route opens any connection. See DB_IMPORTS_PER_HOUR for
+ * why the limit exists.
+ */
+export const noteDatabaseImport = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const user = await requireSignedIn(ctx);
+
+    const next = nextFixedWindow(
+      { start: user.dbImportWindowStart, count: user.dbImportsInWindow },
+      Date.now(),
+      DB_IMPORTS_PER_HOUR,
+      DB_IMPORT_WINDOW_MS
+    );
+    if (!next) {
+      throw new ConvexError({ code: "RATE_LIMITED" });
+    }
+
+    await ctx.db.patch(user._id, {
+      dbImportWindowStart: next.start,
+      dbImportsInWindow: next.count,
+    });
+  },
+});
+
+/**
+ * Counts an own-key check (`/api/ai-chat/verify`) against its hourly limit.
+ * Separate from `noteAiTurn`: a key check is the request worth abusing (it
+ * answers "does this key work?"), so it gets a tighter, longer window.
+ */
+export const noteKeyCheck = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const user = await requireSignedIn(ctx);
+
+    const next = nextFixedWindow(
+      { start: user.keyCheckWindowStart, count: user.keyChecksInWindow },
+      Date.now(),
+      KEY_CHECKS_PER_HOUR,
+      KEY_CHECK_WINDOW_MS
+    );
+    if (!next) {
+      throw new ConvexError({ code: "RATE_LIMITED" });
+    }
+
+    await ctx.db.patch(user._id, {
+      keyCheckWindowStart: next.start,
+      keyChecksInWindow: next.count,
+    });
   },
 });
 

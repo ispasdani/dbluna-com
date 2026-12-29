@@ -74,7 +74,11 @@ export default function RootLayout({
                     navigation. afterSignOutUrl keeps signing out of /d/[id]
                     from bouncing straight back into proxy.ts's auth.protect().
                 */}
-                <ClerkProvider afterSignOutUrl="/">
+                {/* `dynamic` makes Clerk read the per-request CSP nonce
+                    (x-nonce, set in proxy.ts) for the scripts it adds. It
+                    also renders every page per request, which a nonce
+                    requires anyway. See lib/csp.ts. */}
+                <ClerkProvider afterSignOutUrl="/" dynamic>
                     <ConvexClientProvider>{children}</ConvexClientProvider>
                 </ClerkProvider>
             </body>

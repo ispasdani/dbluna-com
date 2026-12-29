@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function CookiePolicyPage() {
   return (
-    <LegalPage title="Cookie Policy" lastUpdated="August 5, 2026">
+    <LegalPage title="Cookie Policy" lastUpdated="December 27, 2026">
       <p>
         This page explains what cookies and similar technologies DBLuna actually
         uses. We&apos;ve kept this short on purpose: DBLuna uses far fewer cookies
@@ -43,6 +43,14 @@ export default function CookiePolicyPage() {
           not in a cookie. This is what lets DBLuna work offline and load your
           diagrams instantly. It stays on your device unless you opt in to cloud
           sync.
+        </p>
+        <p>
+          If you add an AI provider API key for Luna AI, it&apos;s saved in a
+          separate part of your browser&apos;s storage, so it&apos;s ready next
+          time. It&apos;s only saved because you asked for it, it&apos;s
+          strictly necessary for that feature, and it&apos;s sent only with your
+          own Luna requests. You can turn off &ldquo;Remember keys on this
+          device&rdquo; or remove your keys at any time in Settings.
         </p>
       </LegalSection>
 
