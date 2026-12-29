@@ -17,7 +17,12 @@ const columnSchema = z.object({
   isAutoIncrement: z.boolean().optional(),
 });
 
-const cardinalitySchema = z.enum(["One to one", "One to many", "Many to one"]);
+const cardinalitySchema = z
+  .enum(["One to one", "One to many", "Many to one"])
+  .describe(
+    "Read from source to target: 'Many to one' when many source rows share one target row, " +
+      "e.g. orders.user_id -> users.id"
+  );
 
 export const toolSchemas = {
   add_table: z.object({
@@ -81,7 +86,8 @@ const descriptions: Record<ToolName, string> = {
   update_column: "Update an existing column on a table.",
   delete_column: "Delete a column from a table.",
   add_relationship:
-    "Connect two tables with a foreign-key relationship between two columns.",
+    "Connect two tables with a foreign-key relationship between two columns. " +
+    "Use the foreign key as the source and the key it references as the target.",
   add_note: "Add a sticky note to the canvas.",
   add_area:
     "Add a labeled area/group box on the canvas, optionally drawn around a set of existing tables.",

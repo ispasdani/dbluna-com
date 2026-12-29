@@ -33,7 +33,7 @@ const relationship: Relationship = {
     sourceColumnId: "c4",
     targetTableId: "t1",
     targetColumnId: "c1",
-    cardinality: "Many to one",
+    cardinality: "One to many",
     onUpdate: "No action",
     onDelete: "No action",
 };
@@ -45,7 +45,7 @@ describe("generateSqlFromCanvas", () => {
         expect(sql).toContain('CREATE TABLE "users"');
         expect(sql).toContain('CREATE TABLE "posts"');
         expect(sql).toMatch(/PRIMARY KEY/i);
-        expect(sql).toMatch(/FOREIGN KEY/i);
+        expect(sql).toMatch(/ALTER TABLE "posts" ADD[^;]*FOREIGN KEY[^;]*REFERENCES "users"/);
     });
 
     it("generates SQL for every supported dialect", () => {
