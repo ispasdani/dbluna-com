@@ -72,6 +72,23 @@ export async function assertGlobalCapacity(ctx: MutationCtx) {
 }
 
 /**
+ * Takes a refunded reservation back off the month it was recorded in. Only for
+ * credits `recordSpend` really added: this lowers the breaker's counter, so it
+ * must never take a caller-supplied number.
+ */
+export async function releaseSpend(ctx: MutationCtx, credits: number, recordedAt: number) {
+  const row = await ctx.db
+    .query("aiChatSpend")
+    .withIndex("by_period", (q) => q.eq("periodKey", currentPeriodKey(recordedAt)))
+    .unique();
+  if (!row) return;
+  await ctx.db.patch(row._id, {
+    credits: Math.max(0, row.credits - credits),
+    updatedAt: Date.now(),
+  });
+}
+
+/**
  * Adds to this month's running total. Called for both the reserved credit and
  * the settled remainder, so the total tracks what was actually charged to
  * users rather than what we predicted.

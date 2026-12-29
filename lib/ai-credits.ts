@@ -291,6 +291,21 @@ export function settlementCharge(reservedCredits: number, totalCredits: number):
 }
 
 /**
+ * Balance after giving back a reservation whose turn failed, or null when
+ * there is nothing to give back: once the month has rolled over, the allowance
+ * has refilled and adding last month's credits would top it up past full.
+ */
+export function refundedBalance(
+  user: CreditBalance,
+  reservation: { credits: number; createdAt: number },
+  now: number = Date.now()
+): number | null {
+  const period = creditPeriodKey(reservation.createdAt);
+  if (user.creditsPeriodKey !== period || creditPeriodKey(now) !== period) return null;
+  return (user.credits ?? 0) + Math.max(0, reservation.credits);
+}
+
+/**
  * Conservative token estimate from raw text — see CHARS_PER_TOKEN. Used only
  * for the size guard and the reservation floor, never for billing, which
  * always uses the provider's reported counts.

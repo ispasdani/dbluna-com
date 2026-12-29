@@ -13,7 +13,7 @@ import {
   requireSignedIn,
   requireSignedInPro,
 } from "./guards";
-import { assertGlobalCapacity, recordSpend } from "./aiSpend";
+import { assertGlobalCapacity, recordSpend, releaseSpend } from "./aiSpend";
 import {
   resolveSubscriptionStatus,
   shouldApplyPlanUpdate,
@@ -27,6 +27,7 @@ import {
   effectiveCredits,
   nextAiTurnWindow,
   settlementCharge,
+  refundedBalance,
 } from "../lib/ai-credits";
 import {
   DB_IMPORT_WINDOW_MS,
@@ -290,6 +291,44 @@ async function pruneExpiredReservations(
   for (const row of stale) await ctx.db.delete(row._id);
 }
 
+/** This user's reservation, provided it hasn't been settled or refunded. */
+async function openReservation(
+  ctx: MutationCtx,
+  reservationId: Id<"aiChatReservations">,
+  userId: Id<"users">
+) {
+  const reservation = await ctx.db.get(reservationId);
+  if (!reservation || reservation.userId !== userId) {
+    throw new ConvexError({ code: "UNKNOWN_RESERVATION" });
+  }
+  if (reservation.consumedAt !== undefined) {
+    throw new ConvexError({ code: "RESERVATION_ALREADY_SETTLED" });
+  }
+  return reservation;
+}
+
+/**
+ * Gives back a reservation whose turn failed before the model answered.
+ *
+ * Public like the other two, and safe for the same reasons: it takes no amount,
+ * returns only what that reservation took, and works once. The route never
+ * sends reservation ids to the browser, so the only reservations a caller can
+ * refund by hand are ones they made by hand, with no turn behind them. The
+ * rate-limit window isn't rewound, so failing turns still can't be hammered.
+ */
+export const refundAiCredits = mutation({
+  args: { reservationId: v.id("aiChatReservations") },
+  handler: async (ctx, { reservationId }) => {
+    const user = await requireSignedIn(ctx);
+    const reservation = await openReservation(ctx, reservationId, user._id);
+    await ctx.db.patch(reservationId, { consumedAt: Date.now() });
+
+    await releaseSpend(ctx, reservation.credits, reservation.createdAt);
+    const credits = refundedBalance(user, reservation);
+    if (credits !== null) await ctx.db.patch(user._id, { credits });
+  },
+});
+
 /**
  * Charges whatever the finished turn cost beyond the credit already reserved.
  *
@@ -331,13 +370,7 @@ export const settleAiCredits = mutation({
   handler: async (ctx, { reservationId, totalCredits }) => {
     const user = await requireSignedIn(ctx);
 
-    const reservation = await ctx.db.get(reservationId);
-    if (!reservation || reservation.userId !== user._id) {
-      throw new ConvexError({ code: "UNKNOWN_RESERVATION" });
-    }
-    if (reservation.consumedAt !== undefined) {
-      throw new ConvexError({ code: "RESERVATION_ALREADY_SETTLED" });
-    }
+    const reservation = await openReservation(ctx, reservationId, user._id);
     if (Date.now() - reservation.createdAt > RESERVATION_TTL_MS) {
       // A turn can't outlive the route's maxDuration, so anything this old is
       // not a real settlement. Consume it so it can't be retried.

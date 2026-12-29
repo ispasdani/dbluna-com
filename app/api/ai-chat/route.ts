@@ -6,6 +6,7 @@ import {
   convertToModelMessages,
   stepCountIs,
   type LanguageModelUsage,
+  type ModelMessage,
   type UIMessage,
 } from "ai";
 import { google } from "@ai-sdk/google";
@@ -296,6 +297,18 @@ export async function POST(req: NextRequest) {
     return ownKeyTurn(req, resolution.mode, messages, dbml ?? "", token);
   }
 
+  // Before the reservation: messages that can't be converted must not cost a
+  // credit either.
+  let modelMessages: ModelMessage[];
+  try {
+    modelMessages = await convertToModelMessages(messages);
+  } catch {
+    return NextResponse.json(
+      { success: false, error: "These messages couldn't be read. Start a new chat." },
+      { status: 400 }
+    );
+  }
+
   const { isPro } = await fetchQuery(api.users.getCurrentUserPlan, {}, { token });
   if (!isPro) {
     // A code, not just text: the panel uses it to open key setup.
@@ -334,17 +347,23 @@ export async function POST(req: NextRequest) {
   // Running cost, updated after every step. Drives the live gauge.
   let runningUsage: AiChatUsage = EMPTY_USAGE;
   let spentCredits = 0;
+  let completedSteps = 0;
   let stoppedForBudget = false;
 
-  // Charge what the turn actually cost, beyond the one credit already
-  // reserved. Idempotent by construction: each of onEnd/onAbort fires at most
-  // once per turn and they're mutually exclusive.
+  // A failed turn reports its error and can still reach onEnd, so whichever
+  // callback comes first closes the reservation and the rest do nothing.
+  let closed = false;
+  let turnFailed = false;
+
+  // Charge what the turn actually cost, beyond the credits already reserved.
   //
   // Uses the token minted at the top of this request. Clerk JWT template
   // tokens are short-lived, so this only stays valid because `maxDuration` is
   // well inside that lifetime — raising maxDuration above it would make
   // settlement start failing silently, and we'd under-bill every long turn.
   const settle = async ({ inputTokens, cachedInputTokens, outputTokens }: AiChatUsage) => {
+    if (closed) return;
+    closed = true;
     const credits = creditsForUsage({ inputTokens, cachedInputTokens, outputTokens });
 
     if (credits > MAX_CREDITS_PER_TURN) {
@@ -375,6 +394,20 @@ export async function POST(req: NextRequest) {
     }
   };
 
+  // The model failed. If no step finished, the user got nothing and Google
+  // billed (next to) nothing, so the reservation goes back. Otherwise the
+  // finished steps already changed the diagram, and are charged as usual.
+  const closeFailedTurn = async () => {
+    if (completedSteps > 0) return settle(runningUsage);
+    if (closed) return;
+    closed = true;
+    try {
+      await fetchMutation(api.users.refundAiCredits, { reservationId }, { token });
+    } catch (err) {
+      console.error("[ai-chat] failed to refund credits", convexErrorCode(err) ?? "unknown");
+    }
+  };
+
   const result = streamText({
     // Pinned deliberately — `gemini-flash-lite-latest` is a floating alias that
     // Google hot-swaps (2 weeks' notice), which silently re-prices our COGS and
@@ -385,7 +418,7 @@ export async function POST(req: NextRequest) {
     // exactly this route. Changing this model means re-deriving the credit unit.
     model: google(AI_CHAT_MODEL_ID),
     system: buildSystemPrompt(dbml ?? ""),
-    messages: await convertToModelMessages(messages),
+    messages: modelMessages,
     tools: aiTools,
     // Enforced, not assumed: MAX_OVERDRAFT_CREDITS is only provable if a
     // single step's output is bounded.
@@ -407,6 +440,9 @@ export async function POST(req: NextRequest) {
     ],
     // Keeps the live gauge moving during generation.
     onStepEnd: (step) => {
+      // A step that broke off isn't one the user got anything from.
+      if (step.finishReason === "error") return;
+      completedSteps += 1;
       runningUsage = addUsage(runningUsage, toAiChatUsage(step.usage));
       spentCredits = creditsForUsage(runningUsage);
     },
@@ -415,6 +451,14 @@ export async function POST(req: NextRequest) {
     onEnd: ({ totalUsage }) => settle(toAiChatUsage(totalUsage)),
     // A user who closes the tab mid-turn still cost us the steps that ran.
     onAbort: ({ steps }) => settle(sumStepUsage(steps)),
+    // Replaces the SDK's default, which logs the whole error object, prompt
+    // included. console.error, unlike own-key failures: this is our key.
+    onError: async ({ error }) => {
+      turnFailed = true;
+      const { code, providerStatus } = classifyProviderError("google", error);
+      console.error(`[ai-chat] credits request failed: status=${providerStatus ?? "none"} code=${code}`);
+      await closeFailedTurn();
+    },
   });
 
   // Keep generating (and therefore keep metering) even if the client
@@ -422,6 +466,20 @@ export async function POST(req: NextRequest) {
   void result.consumeStream();
 
   return result.toUIMessageStreamResponse({
+    // Also called for a single malformed tool call, which doesn't end the turn:
+    // that text goes on the tool's card and back to the model. For a failed
+    // turn, the provider's wording is about our account, not the user's.
+    onError: () => {
+      if (!turnFailed) return "Error: that change wasn't valid, so it wasn't made.";
+      return JSON.stringify({
+        success: false,
+        code: "AI_UNAVAILABLE",
+        error:
+          completedSteps > 0
+            ? "Luna stopped before finishing. The changes made so far are kept."
+            : "Luna couldn't answer. Your AI credits weren't used. Try again in a moment.",
+      });
+    },
     // Pushes the balance to the client as the turn runs, so a large refactor
     // visibly draws the gauge down instead of jumping at the end. Emitted on
     // every step boundary and once more at the finish, where
