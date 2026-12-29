@@ -11,6 +11,7 @@ import {
   MAX_OVERDRAFT_CREDITS,
   MAX_STEPS_PER_TURN,
   minimumCreditsForRequest,
+  refundedBalance,
   settlementCharge,
   MODEL_PRICE_USD_PER_MTOK,
   OUTPUT_WEIGHT,
@@ -257,6 +258,21 @@ describe("settlementCharge", () => {
     // results would hand out free credits. Neither is reachable.
     expect(settlementCharge(-50, 5)).toBe(5);
     expect(settlementCharge(10, 0)).toBe(0);
+  });
+});
+
+describe("refundedBalance", () => {
+  const createdAt = Date.UTC(2026, 11, 29);
+  const reservation = { credits: 7, createdAt };
+
+  it("gives back exactly what was reserved", () => {
+    expect(refundedBalance({ credits: 342, creditsPeriodKey: "2026-12" }, reservation, createdAt)).toBe(349);
+  });
+
+  it("gives nothing back once the month's allowance has refilled", () => {
+    const nextMonth = Date.UTC(2027, 0, 1);
+    expect(refundedBalance({ credits: 0, creditsPeriodKey: "2026-12" }, reservation, nextMonth)).toBeNull();
+    expect(refundedBalance({ credits: 300, creditsPeriodKey: "2027-01" }, reservation, nextMonth)).toBeNull();
   });
 });
 

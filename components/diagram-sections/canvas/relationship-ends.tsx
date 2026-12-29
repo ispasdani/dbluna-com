@@ -4,13 +4,16 @@ import styles from "./canvas.module.scss";
 
 export type EndRole = "one" | "many";
 
-/** Which end of a relationship is the "one" and which the "many". */
+/**
+ * Which end of a relationship is the "one" and which the "many". The labels
+ * read target-to-source — see `Relationship["cardinality"]`.
+ */
 export function relationshipRoles(cardinality: Relationship["cardinality"]): { source: EndRole; target: EndRole } {
   switch (cardinality) {
     case "One to many":
-      return { source: "one", target: "many" };
-    case "Many to one":
       return { source: "many", target: "one" };
+    case "Many to one":
+      return { source: "one", target: "many" };
     default:
       return { source: "one", target: "one" };
   }

@@ -85,6 +85,7 @@ interface PgClientLike {
   connect(): Promise<void>;
   query<T>(text: string): Promise<{ rows: T[] }>;
   end(): Promise<void>;
+  on(event: "error", listener: (err: Error) => void): unknown;
 }
 
 interface PgModule {
@@ -116,6 +117,10 @@ async function fetchPostgresSchema(
         }
       : undefined,
   });
+  // A server that drops the connection makes pg emit "error" as well as reject
+  // the query. Unhandled, that event is an uncaught exception; the rejection
+  // already reports the failure.
+  client.on("error", () => {});
   await client.connect();
 
   try {
@@ -210,7 +215,11 @@ async function fetchSqlServerSchema(
     },
   };
 
-  const pool = await sql.connect(config);
+  // Never `sql.connect()`: it returns one process-wide pool to every caller, so
+  // two people importing at once would both get the first one's database.
+  const pool = new sql.ConnectionPool(config);
+  pool.on("error", () => {});
+  await pool.connect();
   try {
     const { recordset } = (await pool.request().query(`
       SELECT 

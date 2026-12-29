@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { useCanvasStore, type Column, type Table } from "@/store/useCanvasStore";
+import { cardinalityFromLabel } from "@/lib/relationship-cardinality";
 import { findFreePosition } from "./placement";
 import { getTableGeometry } from "@/store/useCanvasStyleStore";
 import { tableHeight } from "@/components/diagram-sections/canvas/canvas-style";
@@ -147,7 +148,7 @@ export async function applyToolCall(toolName: string, rawInput: unknown): Promis
         sourceColumnId: sourceColumn.id,
         targetTableId: targetTable.id,
         targetColumnId: targetColumn.id,
-        ...(input.cardinality ? { cardinality: input.cardinality } : {}),
+        cardinality: cardinalityFromLabel(input.cardinality, sourceColumn, targetColumn),
       });
       return `Connected ${input.sourceTable}.${input.sourceColumn} -> ${input.targetTable}.${input.targetColumn}.`;
     }

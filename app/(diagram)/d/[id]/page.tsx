@@ -40,7 +40,6 @@ interface PageProps {
 export default function DiagramPage({ params }: PageProps) {
   const { id } = use(params);
   const hasHydrated = useStoreHydration();
-  const { ready: cloudReady } = useCloudReconciliation(id);
   const { isAuthenticated, isLoading: isAuthLoading } = useConvexAuth();
   const diagramStorage = useCanvasStore((s) => s.diagrams[id]?.storage);
   const cloudId = useCanvasStore((s) => s.diagrams[id]?.cloudId);
@@ -75,7 +74,8 @@ export default function DiagramPage({ params }: PageProps) {
   );
 
   useDiagramAutoSave();
-  useCloudAutoSave(isCloudDiagram && capabilities.canEditCanvas);
+  useCloudAutoSave(id, isCloudDiagram && capabilities.canEditCanvas);
+  const { ready: cloudReady } = useCloudReconciliation(id); // must follow useCloudAutoSave
   usePresence(cloudId);
 
   // Mirror canEditCode and tableCap into the store's runtime guards. CanvasStage

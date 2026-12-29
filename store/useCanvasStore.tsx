@@ -3,6 +3,7 @@ import { persist } from "zustand/middleware";
 import { useEditorStore } from "./useEditorStore";
 import { createDebouncedStorage } from "./debounced-storage";
 import { useUpgradeToastStore } from "./useUpgradeToastStore";
+import { inferCardinality } from "@/lib/relationship-cardinality";
 
 export type CanvasBackground = "grid" | "dots";
 
@@ -51,6 +52,12 @@ export interface Relationship {
   targetColumnId: string;
   sourceColumnIds?: string[];
   targetColumnIds?: string[];
+  /**
+   * Read from target to source, which is the opposite of how the words sound:
+   * "One to many" means the SOURCE is the many end and holds the foreign key
+   * (DBML `>`); "Many to one" puts it on the TARGET (`<`). Every import, export
+   * and saved diagram uses this, so don't "correct" one place on its own.
+   */
   cardinality: "One to one" | "One to many" | "Many to one";
   onUpdate: "No action" | "Restrict" | "Cascade" | "Set null" | "Set default";
   onDelete: "No action" | "Restrict" | "Cascade" | "Set null" | "Set default";
@@ -461,16 +468,35 @@ export const useCanvasStore = create<CanvasState>()(
       // cross-device bootstrap) legitimately pass storage:"cloud"/cloudId
       // through this same action.
       importDiagram: (id, data) => {
-        set((s) => ({
-          diagrams: {
+        set((s) => {
+          const diagrams = {
             ...s.diagrams,
             [id]: {
               ...data,
               name: data.name?.trim() || "Imported diagram",
               updatedAt: Date.now(),
             },
-          },
-        }));
+          };
+          if (id !== s.activeDiagramId) return { diagrams };
+          // The open diagram lives in the top-level fields. Updating only its
+          // `diagrams` entry would leave the old content on screen, and the
+          // next save would write that back over what was just imported.
+          const next = { ...createDefaultDiagram(), ...data };
+          const keep = (ids: string[], items: { id: string }[]) => {
+            const kept = ids.filter((x) => items.some((item) => item.id === x));
+            return kept.length === ids.length ? ids : kept;
+          };
+          return {
+            diagrams,
+            ...toCanvasFields(next),
+            selectedTableIds: keep(s.selectedTableIds, next.tables),
+            selectedNoteIds: keep(s.selectedNoteIds, next.notes),
+            selectedAreaIds: keep(s.selectedAreaIds, next.areas),
+            selectedRelationshipId: next.relationships.some((r) => r.id === s.selectedRelationshipId)
+              ? s.selectedRelationshipId
+              : null,
+          };
+        });
       },
       setDiagramCloudLink: (id, cloudId, lastSyncedAt) => {
         set((s) => {
@@ -748,10 +774,17 @@ export const useCanvasStore = create<CanvasState>()(
           return;
         }
         set((s) => {
+          const column = (tableId: string, columnId: string) =>
+            s.tables.find((t) => t.id === tableId)?.columns.find((c) => c.id === columnId);
           const newRel: Relationship = {
             id: crypto.randomUUID(),
             name: "",
-            cardinality: "One to many",
+            // A line can be dragged from either end; the primary key tells
+            // which one is referenced.
+            cardinality: inferCardinality(
+              column(rel.sourceTableId, rel.sourceColumnId),
+              column(rel.targetTableId, rel.targetColumnId)
+            ),
             onUpdate: "No action",
             onDelete: "No action",
             ...rel,
@@ -1038,3 +1071,8 @@ export const useCanvasStore = create<CanvasState>()(
     }
   )
 );
+
+/** The current content of any diagram, including unsaved canvas state. */
+export function getDiagramSnapshot(id: string): DiagramData | undefined {
+  return snapshotFor(useCanvasStore.getState(), id);
+}

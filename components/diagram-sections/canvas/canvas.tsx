@@ -58,7 +58,7 @@ const QUIET_LINE = "color-mix(in oklab, var(--muted-foreground) 50%, var(--canva
 
 /** The column on the "many" side of a relationship (the foreign key). */
 function foreignKeyEnd(rel: Relationship): { tableId: string; columnId: string } {
-  return rel.cardinality === "One to many"
+  return rel.cardinality === "Many to one"
     ? { tableId: rel.targetTableId, columnId: rel.targetColumnId }
     : { tableId: rel.sourceTableId, columnId: rel.sourceColumnId };
 }

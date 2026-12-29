@@ -5,7 +5,7 @@ import Link from "next/link";
 import { DropdownMenu as Menu } from "radix-ui";
 import { AlertCircle, Cloud, CloudOff, HardDrive, Loader2, RefreshCw, Sparkles } from "lucide-react";
 import { useCanvasStore } from "@/store/useCanvasStore";
-import { retryCloudAutoSaveNow } from "@/hooks/use-cloud-autosave";
+import { retryCloudPush } from "@/lib/cloud-sync-engine";
 import { useCloudSync } from "@/hooks/use-cloud-sync";
 import { useConflictBannerStore } from "@/store/useConflictBannerStore";
 import { cn } from "@/lib/utils";
@@ -166,7 +166,7 @@ export function SavingIndicator() {
               </Menu.Item>
             )}
             {syncError && (
-              <Menu.Item className={menu.item} onSelect={() => retryCloudAutoSaveNow()}>
+              <Menu.Item className={menu.item} onSelect={() => retryCloudPush()}>
                 <span className={menu.icon}>
                   <RefreshCw className="size-4" />
                 </span>
