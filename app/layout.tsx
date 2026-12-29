@@ -3,6 +3,7 @@ import { Inter, Geist_Mono } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import "./globals.css";
 import { ConvexClientProvider } from "./providers/ConvexClientProvider";
+import { LegalAgreement } from "@/components/legal/legal-agreement";
 
 const inter = Inter({
     subsets: ["latin"],
@@ -78,8 +79,20 @@ export default function RootLayout({
                     (x-nonce, set in proxy.ts) for the scripts it adds. It
                     also renders every page per request, which a nonce
                     requires anyway. See lib/csp.ts. */}
-                <ClerkProvider afterSignOutUrl="/" dynamic>
-                    <ConvexClientProvider>{children}</ConvexClientProvider>
+                <ClerkProvider
+                    afterSignOutUrl="/"
+                    dynamic
+                    appearance={{
+                        layout: {
+                            termsPageUrl: "/terms-of-service",
+                            privacyPageUrl: "/privacy-policy",
+                        },
+                    }}
+                >
+                    <ConvexClientProvider>
+                        {children}
+                        <LegalAgreement />
+                    </ConvexClientProvider>
                 </ClerkProvider>
             </body>
         </html>

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import {
   LegalPage,
   LegalSection,
-  LegalPlaceholder,
+  CompanyEmail,
 } from "@/components/marketing-general/legal";
 
 export const metadata: Metadata = {
@@ -74,17 +74,9 @@ export default function CookiePolicyPage() {
       <LegalSection title="6. Contact">
         <p>
           Questions about this policy? Reach us at{" "}
-          <LegalPlaceholder>[privacy@dbluna.com]</LegalPlaceholder>.
+          <CompanyEmail />.
         </p>
       </LegalSection>
-
-      <p className="text-xs text-gray-400 dark:text-neutral-600">
-        This page reflects the codebase as audited on the &ldquo;Last updated&rdquo; date
-        above, not legal advice. Re-check it whenever you add a new script, SDK,
-        or tracker, and fill in the{" "}
-        <LegalPlaceholder>highlighted placeholder</LegalPlaceholder> with your
-        real contact details.
-      </p>
     </LegalPage>
   );
 }

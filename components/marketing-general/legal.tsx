@@ -1,6 +1,7 @@
 import React from "react";
 import { Container } from "./container";
 import { SectionHeading } from "./section-heading";
+import { COMPANY } from "@/constants/company";
 
 export const LegalPlaceholder = ({
   children,
@@ -11,6 +12,25 @@ export const LegalPlaceholder = ({
     {children}
   </span>
 );
+
+const MISSING = {
+  legalName: "[Company Legal Name]",
+  address: "[Registered Business Address]",
+  governingLaw: "[Governing Law / Country]",
+};
+
+/** One of the operator's details, or a red placeholder until it is filled in. */
+export const CompanyDetail = ({ field }: { field: keyof typeof MISSING }) =>
+  COMPANY[field] ?? <LegalPlaceholder>{MISSING[field]}</LegalPlaceholder>;
+
+export const CompanyEmail = ({ className = "text-brand underline" }: { className?: string }) =>
+  COMPANY.email ? (
+    <a href={`mailto:${COMPANY.email}`} className={className}>
+      {COMPANY.email}
+    </a>
+  ) : (
+    <LegalPlaceholder>[Contact email]</LegalPlaceholder>
+  );
 
 export const LegalPage = ({
   title,

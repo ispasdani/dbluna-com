@@ -4,8 +4,10 @@ import {
   LegalPage,
   LegalSection,
   LegalList,
-  LegalPlaceholder,
+  CompanyDetail,
+  CompanyEmail,
 } from "@/components/marketing-general/legal";
+import { LEGAL_LAST_UPDATED } from "@/lib/legal";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -15,7 +17,7 @@ export default function PrivacyPolicyPage() {
   return (
     <>
       <DivideX />
-      <LegalPage title="Privacy Policy" lastUpdated="December 27, 2026">
+      <LegalPage title="Privacy Policy" lastUpdated={LEGAL_LAST_UPDATED}>
         <p>
           This Privacy Policy explains what personal data DBLuna (&ldquo;we,&rdquo; &ldquo;us&rdquo;)
           collects, why we collect it, and the rights you have over it. It
@@ -25,11 +27,11 @@ export default function PrivacyPolicyPage() {
         <LegalSection title="1. Who we are">
           <p>
             DBLuna is operated by{" "}
-            <LegalPlaceholder>[Company Legal Name]</LegalPlaceholder>,
+            <CompanyDetail field="legalName" />,
             registered at{" "}
-            <LegalPlaceholder>[Registered Business Address]</LegalPlaceholder>.
+            <CompanyDetail field="address" />.
             For any question about this policy or your data, contact us at{" "}
-            <LegalPlaceholder>[privacy@dbluna.com]</LegalPlaceholder>.
+            <CompanyEmail />.
           </p>
         </LegalSection>
 
@@ -40,7 +42,8 @@ export default function PrivacyPolicyPage() {
               <>
                 <strong>Account data.</strong> If you sign up, our
                 authentication provider (Clerk) collects your email, name, and
-                profile image.
+                profile image. We also record which version of our Terms you
+                agreed to, and when.
               </>,
               <>
                 <strong>Billing data.</strong> If you subscribe to a paid plan,
@@ -103,7 +106,7 @@ export default function PrivacyPolicyPage() {
           <LegalList
             items={[
               "Performance of a contract, to create your account and provide the service you signed up for, including sending your Luna AI requests to the AI provider you chose.",
-              "Legitimate interest, to keep the service secure, diagnose issues, and operate our infrastructure.",
+              "Legitimate interest, to keep the service secure, diagnose issues, operate our infrastructure, and keep a record of the Terms you agreed to.",
               "Consent, where you opt in to cloud sync for a diagram, or to any optional communications.",
             ]}
           />
@@ -126,16 +129,16 @@ export default function PrivacyPolicyPage() {
               </>,
               <>
                 <strong>Google (Gemini API)</strong>, to process Luna AI
-                requests made with included Pro credits.{" "}
-                <LegalPlaceholder>
-                  [Confirm before publishing: the production Gemini key is on
-                  Google&apos;s paid tier, under which Google does not use
-                  requests to improve its products. Then state that here.]
-                </LegalPlaceholder>
+                requests made with included Pro credits, under{" "}
+                <a href="https://ai.google.dev/gemini-api/terms" className="text-brand underline" target="_blank" rel="noopener noreferrer">
+                  Google&apos;s Gemini API terms
+                </a>
+                .
               </>,
-              <LegalPlaceholder key="hosting">
-                [Hosting provider, e.g. Vercel]
-              </LegalPlaceholder>,
+              <>
+                <strong>Vercel</strong>, for hosting the website and its
+                servers, including the server logs described above.
+              </>,
             ]}
           />
           <p>
@@ -193,7 +196,7 @@ export default function PrivacyPolicyPage() {
           />
           <p>
             To exercise any of these rights, contact us at{" "}
-            <LegalPlaceholder>[privacy@dbluna.com]</LegalPlaceholder>.
+            <CompanyEmail />.
           </p>
         </LegalSection>
 
@@ -217,29 +220,22 @@ export default function PrivacyPolicyPage() {
         <LegalSection title="9. Changes to this policy">
           <p>
             We may update this policy from time to time. We&apos;ll update the &ldquo;Last
-            updated&rdquo; date above when we do, and post material changes on this
-            page.
+            updated&rdquo; date above when we do. If a change matters to you as a
+            signed-in user, we&apos;ll show you the new version when you next
+            use your account.
           </p>
         </LegalSection>
 
         <LegalSection title="10. Contact">
           <p>
             Questions about this policy? Reach us at{" "}
-            <LegalPlaceholder>[privacy@dbluna.com]</LegalPlaceholder> or see our{" "}
+            <CompanyEmail /> or see our{" "}
             <a href="/contact" className="text-brand underline">
               Contact page
             </a>
             .
           </p>
         </LegalSection>
-
-        <p className="text-xs text-gray-400 dark:text-neutral-600">
-          This page is a starting point grounded in how DBLuna&apos;s product
-          actually works, not legal advice. Have it reviewed by a qualified
-          lawyer, and fill in the{" "}
-          <LegalPlaceholder>highlighted placeholders</LegalPlaceholder> with
-          your real business details, before relying on it.
-        </p>
       </LegalPage>
       <DivideX />
     </>

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import React, { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import useMeasure from "react-use-measure";
@@ -57,12 +58,9 @@ export const FAQs = () => {
         what you&apos;re looking for?
       </SubHeading>
       <div className="mt-8 mb-12 flex w-full flex-col justify-center gap-4 px-4 sm:flex-row">
-        <Button variant="primary" className="w-full sm:w-auto">
-          Read Docs
-        </Button>
         <Button
-          as="a"
-          href="mailto:support@example.com"
+          as={Link}
+          href="/contact"
           variant="secondary"
           className="w-full sm:w-auto"
         >

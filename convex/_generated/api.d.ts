@@ -19,6 +19,7 @@ import type * as diagramVersions from "../diagramVersions.js";
 import type * as diagrams from "../diagrams.js";
 import type * as guards from "../guards.js";
 import type * as http from "../http.js";
+import type * as legal from "../legal.js";
 import type * as migrations from "../migrations.js";
 import type * as plans from "../plans.js";
 import type * as users from "../users.js";
@@ -41,6 +42,7 @@ declare const fullApi: ApiFromModules<{
   diagrams: typeof diagrams;
   guards: typeof guards;
   http: typeof http;
+  legal: typeof legal;
   migrations: typeof migrations;
   plans: typeof plans;
   users: typeof users;
