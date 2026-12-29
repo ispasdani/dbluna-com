@@ -23,6 +23,7 @@ import {
 import { cn } from "@/lib/utils";
 import { linter, lintGutter, Diagnostic } from "@codemirror/lint";
 import { tablesToJSON, jsonToTables, tablesToMermaid } from "@/lib/converters";
+import { setCodeDraftOpen } from "@/lib/cloud-sync-engine";
 import { generateDbmlFromCanvas } from "@/lib/generator/dbml-generator";
 import {
   parseDbml,
@@ -176,6 +177,21 @@ export function CodeEditor({ readOnly = false }: CodeEditorProps) {
   }, [tables, relationships, enums, tableGroups, project, language]);
 
   const code = isTyping ? draftCode : generatedCode;
+
+  // Hold cloud merges while a draft is open: applying it replaces every table,
+  // so anything merged underneath would be deleted. (Mermaid never applies.)
+  const hasDraft = isTyping && language !== "mermaid";
+  useEffect(() => {
+    if (!hasDraft) return;
+    setCodeDraftOpen(true, () => {
+      isTypingRef.current = false;
+      setIsTyping(false);
+      setPending(false);
+      setProblems([]);
+      setCapError(null);
+    });
+    return () => setCodeDraftOpen(false);
+  }, [hasDraft]);
 
   // 2. Code -> Canvas (Debounced parse and sync)
   useEffect(() => {

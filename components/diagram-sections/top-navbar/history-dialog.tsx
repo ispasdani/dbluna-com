@@ -11,8 +11,8 @@ import { Input } from "@/components/ui/input";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useCanvasStore } from "@/store/useCanvasStore";
-import { useEditorStore } from "@/store/useEditorStore";
 import { useCloudSync } from "@/hooks/use-cloud-sync";
+import { buildCloudPayload, noteCloudSaved } from "@/lib/cloud-sync-engine";
 import { useCapabilities } from "@/components/diagram-general/capabilities-context";
 import { cn } from "@/lib/utils";
 import styles from "./small-dialog.module.scss";
@@ -55,17 +55,6 @@ export function HistoryDialog({ open, onOpenChange, localId }: HistoryDialogProp
   const { isPro, canEditCanvas } = useCapabilities();
   const { isSignedIn } = useAuth();
 
-  // Same fields TopNavbar already reads for currentDiagramData — only the
-  // active diagram is ever live-edited in these top-level store fields.
-  const tables = useCanvasStore((s) => s.tables);
-  const notes = useCanvasStore((s) => s.notes);
-  const areas = useCanvasStore((s) => s.areas);
-  const relationships = useCanvasStore((s) => s.relationships);
-  const enums = useCanvasStore((s) => s.enums);
-  const tableGroups = useCanvasStore((s) => s.tableGroups);
-  const project = useCanvasStore((s) => s.project);
-  const camera = useEditorStore((s) => s.camera);
-
   const [labelInput, setLabelInput] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [restoringId, setRestoringId] = useState<string | null>(null);
@@ -107,28 +96,21 @@ export function HistoryDialog({ open, onOpenChange, localId }: HistoryDialogProp
 
   const handleSaveVersion = async () => {
     if (!cloudId || !localId || !diagram) return;
+    const payload = buildCloudPayload(localId);
+    if (!payload) return;
     setIsSaving(true);
     setErrorMessage(null);
     try {
       const result = await updateDiagram({
         diagramId: cloudId,
-        name: diagram.name,
-        tables,
-        notes,
-        areas,
-        relationships,
-        enums,
-        tableGroups,
-        project: project ?? undefined,
-        camera,
+        ...payload,
         expectedUpdatedAt: diagram.lastSyncedAt ?? 0,
         // Always non-empty so the server always creates a manual version on
         // this specific action, even if the user left the label blank.
         versionLabel: labelInput.trim() || `Saved ${new Date().toLocaleString()}`,
       });
-      // Keeps use-cloud-autosave.ts's next debounced push from immediately
-      // hitting CONFLICT against the updatedAt this just set.
-      useCanvasStore.getState().markCloudSynced(localId, result.updatedAt);
+      // The sync engine must know, or it keeps treating these edits as unsaved.
+      noteCloudSaved(localId, payload, result.updatedAt);
       setLabelInput("");
     } catch (err) {
       setErrorMessage(

@@ -468,16 +468,35 @@ export const useCanvasStore = create<CanvasState>()(
       // cross-device bootstrap) legitimately pass storage:"cloud"/cloudId
       // through this same action.
       importDiagram: (id, data) => {
-        set((s) => ({
-          diagrams: {
+        set((s) => {
+          const diagrams = {
             ...s.diagrams,
             [id]: {
               ...data,
               name: data.name?.trim() || "Imported diagram",
               updatedAt: Date.now(),
             },
-          },
-        }));
+          };
+          if (id !== s.activeDiagramId) return { diagrams };
+          // The open diagram lives in the top-level fields. Updating only its
+          // `diagrams` entry would leave the old content on screen, and the
+          // next save would write that back over what was just imported.
+          const next = { ...createDefaultDiagram(), ...data };
+          const keep = (ids: string[], items: { id: string }[]) => {
+            const kept = ids.filter((x) => items.some((item) => item.id === x));
+            return kept.length === ids.length ? ids : kept;
+          };
+          return {
+            diagrams,
+            ...toCanvasFields(next),
+            selectedTableIds: keep(s.selectedTableIds, next.tables),
+            selectedNoteIds: keep(s.selectedNoteIds, next.notes),
+            selectedAreaIds: keep(s.selectedAreaIds, next.areas),
+            selectedRelationshipId: next.relationships.some((r) => r.id === s.selectedRelationshipId)
+              ? s.selectedRelationshipId
+              : null,
+          };
+        });
       },
       setDiagramCloudLink: (id, cloudId, lastSyncedAt) => {
         set((s) => {
@@ -1052,3 +1071,8 @@ export const useCanvasStore = create<CanvasState>()(
     }
   )
 );
+
+/** The current content of any diagram, including unsaved canvas state. */
+export function getDiagramSnapshot(id: string): DiagramData | undefined {
+  return snapshotFor(useCanvasStore.getState(), id);
+}

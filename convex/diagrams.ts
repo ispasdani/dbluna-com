@@ -441,8 +441,9 @@ export const update = mutation({
         }),
       ),
     ),
+    // null removes it; leaving it out keeps it.
     project: v.optional(
-      v.object({
+      v.union(v.null(), v.object({
         name: v.optional(v.string()),
         databaseType: v.optional(v.string()),
         sqlServerViews: v.optional(v.array(v.object({
@@ -461,7 +462,7 @@ export const update = mutation({
           dependencies: v.array(v.string()),
         }))),
         note: v.optional(v.string()),
-      }),
+      })),
     ),
     name: v.optional(v.string()),
     expectedUpdatedAt: v.number(),
@@ -504,7 +505,7 @@ export const update = mutation({
     if (args.camera) patch.camera = args.camera;
     if (args.enums) patch.enums = args.enums;
     if (args.tableGroups) patch.tableGroups = args.tableGroups;
-    if (args.project) patch.project = args.project;
+    if (args.project !== undefined) patch.project = args.project ?? undefined;
 
     await ctx.db.patch(args.diagramId, patch);
 

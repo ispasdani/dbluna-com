@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import { useConvexAuth, useQuery } from "convex/react";
 import { useCanvasStore } from "@/store/useCanvasStore";
-import { useEditorStore } from "@/store/useEditorStore";
 import { useStoreHydration } from "@/hooks/use-store-hydration";
 import { mapCloudDoc } from "@/lib/diagram-persistence";
+import { forgetCloudDiagram, offerRemoteDiagram } from "@/lib/cloud-sync-engine";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 
@@ -24,8 +24,11 @@ const INITIAL_LOAD_TIMEOUT_MS = 3000;
  * effect copies diagrams[id] into top-level live state exactly once per id
  * change, so the caller MUST still gate CanvasStage's mount on `ready` —
  * reconciliation's first resolution (or timeout) must land before
- * CanvasStage runs its own setDiagramId for that id. Merges after that first
- * one keep flowing straight into the store; CanvasStage doesn't need to know.
+ * CanvasStage runs its own setDiagramId for that id. Later merges reach the
+ * canvas because importDiagram also updates the live fields of the open diagram.
+ *
+ * Call this AFTER useCloudAutoSave: effects run in hook order, and an edit in
+ * the same render must be marked unsaved before a remote copy is offered.
  */
 export function useCloudReconciliation(id: string): { ready: boolean } {
   const hasHydrated = useStoreHydration();
@@ -66,38 +69,14 @@ export function useCloudReconciliation(id: string): { ready: boolean } {
       // link; the user keeps their full local copy as local-only.
       if (!isAuthLoading && isAuthenticated) {
         useCanvasStore.getState().clearDiagramCloudLink(id);
+        forgetCloudDiagram(id);
       }
       return;
     }
 
-    const lastSyncedAt = diagram?.lastSyncedAt ?? 0;
-    const localUpdatedAt = diagram?.updatedAt ?? 0;
-    // Dirty check: a push is armed or in flight, meaning the local canvas
-    // has changes Convex doesn't have yet — merging the remote snapshot in
-    // right now would clobber them. use-cloud-autosave.ts flips
-    // cloudSyncStatus to "saving" synchronously the moment a change is
-    // detected, before its own debounce timer even starts, so this is a
-    // reliable-enough proxy for "dirty" without adding a second flag.
-    const isDirty = useCanvasStore.getState().cloudSyncStatus === "saving";
-
-    // Both timestamp comparisons matter: a stale lastSyncedAt must not let
-    // an older remote value win over a newer local edit made since the last
-    // sync.
-    if (!isDirty && remote.updatedAt > lastSyncedAt && remote.updatedAt > localUpdatedAt) {
-      const { background, snapToGrid, isFocusModeEnabled } = diagram ?? {};
-      const mapped = mapCloudDoc(remote);
-      useCanvasStore.getState().importDiagram(id, {
-        ...mapped.data,
-        background: background ?? mapped.data.background,
-        snapToGrid: snapToGrid ?? mapped.data.snapToGrid,
-        isFocusModeEnabled: isFocusModeEnabled ?? mapped.data.isFocusModeEnabled,
-        storage: "cloud",
-        cloudId,
-        lastSyncedAt: mapped.remoteUpdatedAt,
-      });
-      useEditorStore.getState().setCameraForDiagram(id, mapped.camera);
-    }
-  }, [id, needsPull, cloudId, remote, diagram, isAuthLoading, isAuthenticated]);
+    // Merges now, or holds the copy while this device has unsaved edits.
+    offerRemoteDiagram(id, mapCloudDoc(remote));
+  }, [id, needsPull, cloudId, remote, isAuthLoading, isAuthenticated]);
 
   const ready = !needsPull || remote !== undefined || timedOutId === id;
 

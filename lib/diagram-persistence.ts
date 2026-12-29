@@ -117,7 +117,7 @@ export async function pushCloudDiagram(
       relationships: payload.relationships,
       enums: payload.enums,
       tableGroups: payload.tableGroups,
-      project: payload.project ?? undefined,
+      project: payload.project, // null clears it
       camera: payload.camera,
       expectedUpdatedAt,
     });

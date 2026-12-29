@@ -4,13 +4,12 @@ import { useState } from "react";
 import { AlertTriangle, RefreshCw, X } from "lucide-react";
 import { useConflictBannerStore } from "@/store/useConflictBannerStore";
 import { useCanvasStore } from "@/store/useCanvasStore";
-import { useEditorStore } from "@/store/useEditorStore";
 import { pullCloudDiagram } from "@/lib/diagram-persistence";
-import { clearCloudSyncConflict } from "@/hooks/use-cloud-autosave";
+import { applyRemoteDiagram } from "@/lib/cloud-sync-engine";
 
 // Deliberately no auto-merge (docs/archive/release-1-0/collaboration-plan.md Phase B §3) —
 // this is the one place a rejected push (diagrams.update's "CONFLICT") ends
-// up visible to the user, since use-cloud-autosave.ts halts its own debounce
+// up visible to the user, since cloud-sync-engine.ts halts its own debounce
 // loop the moment it sees one rather than silently overwriting a
 // collaborator's edit.
 export function ConflictBanner() {
@@ -29,19 +28,7 @@ export function ConflictBanner() {
     setIsReloading(true);
     const result = await pullCloudDiagram(diagram.cloudId);
     if (result.ok) {
-      useCanvasStore.getState().importDiagram(activeDiagramId, {
-        ...result.data,
-        background: diagram.background,
-        snapToGrid: diagram.snapToGrid,
-        isFocusModeEnabled: diagram.isFocusModeEnabled,
-        storage: "cloud",
-        cloudId: diagram.cloudId,
-        lastSyncedAt: result.remoteUpdatedAt,
-      });
-      useEditorStore.getState().setCameraForDiagram(activeDiagramId, result.camera);
-      useCanvasStore.getState().setCloudSyncStatus("synced");
-      useCanvasStore.getState().setCloudSyncErrorReason(null);
-      clearCloudSyncConflict();
+      applyRemoteDiagram(activeDiagramId, result);
       dismiss();
     }
     setIsReloading(false);
