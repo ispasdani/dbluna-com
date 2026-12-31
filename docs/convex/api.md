@@ -24,7 +24,7 @@ Every public function, the check it runs first, and what it does. As of 16 Nov 2
 | `getMyRole` | query | None (signed-in) | The caller's role or `null`. For wording in the UI only; gates nothing. |
 | `list` | query | Signed in | Id, name and `updatedAt` of the caller's diagrams. |
 | `update` | mutation | `requireProDiagramEditor` | Replaces the diagram's name, camera and compressed content. Refuses with `CONFLICT` if `expectedUpdatedAt` is stale, `TOO_LARGE` over 1 MB. May take an `auto` version. |
-| `deleteDiagram` | mutation | Owner | Soft delete. |
+| `deleteDiagram` | mutation | Owner | Permanent: hides the diagram at once, then `diagramDeletion.eraseDeleted` (also a daily cron) erases it with its contents, versions and chat. |
 
 ## Collaboration
 

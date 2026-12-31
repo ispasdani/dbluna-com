@@ -96,6 +96,14 @@ Last updated against `main` (`b067eeb` + pre-release fixes)
   - [x] Added GitHub Actions CI workflow (`.github/workflows/ci.yml`) running `npm run typecheck`, `npm run lint`, and `npm test` on pushes and PRs to `main`.
   - [x] Reviewed `docs/business/` (`financial-model.xlsx`, `investor-pitch.pptx`) — intentionally kept tracked in private repository for now.
 
+- [x] **Fixes from the 31 Dec 2026 review**
+  - Deleting a cloud diagram, or making it local-only, now erases its contents, versions and chat (`convex/diagramDeletion.ts`) instead of only hiding it. "Make local-only" refuses if this device doesn't hold the newest cloud version.
+  - Live imports read the real primary key on SQL Server (it was the clustered index), keep multi-column foreign keys whole, and find PostgreSQL keys with a read-only login.
+  - Unknown addresses show the 404 page instead of redirecting to sign-in. `ws` is overridden to a patched version until Convex updates its own.
+
+- [ ] **Run one live import from a real PostgreSQL and a real SQL Server.** The new queries have only been type-checked, not run. Include a multi-column foreign key and, on SQL Server, a table clustered on something other than its primary key.
+- [ ] **Choose an error-monitoring service.** Nothing reports browser or server errors today. It needs an account, a CSP entry (`lib/csp.ts`) and a line in the privacy policy.
+
 ---
 
 ## 4. What's Already Solid

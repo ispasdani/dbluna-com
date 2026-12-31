@@ -58,6 +58,7 @@ import { SchemaThumb } from "@/components/diagram-general/schema-thumb";
 import { useCapabilities } from "@/components/diagram-general/capabilities-context";
 import { usePanelStyleStore } from "@/store/usePanelStyleStore";
 import styles from "./import-schema-dialog.module.scss";
+import type { ImportedForeignKey } from "@/lib/import-foreign-keys";
 
 /* ─────────────────────────────────────────────────────────────────────────────
    Types
@@ -492,12 +493,7 @@ function DbConnectionTab({ engine }: { engine: DbEngine }) {
         isNotNull?: boolean;
       }[];
     }[];
-    relationships: {
-      sourceTable: string;
-      sourceCol: string;
-      targetTable: string;
-      targetCol: string;
-    }[];
+    relationships: ImportedForeignKey[];
   }>({ tables: [], relationships: [] });
 
   const handleField = (key: keyof DbConnectionForm, value: string) => {
@@ -595,16 +591,23 @@ function DbConnectionTab({ engine }: { engine: DbEngine }) {
         const tTbl = tableMap.get(r.targetTable);
         if (!sTbl || !tTbl) return null;
 
-        const sCol = sTbl.columns.find((c) => c.name === r.sourceCol)?.id || "";
-        const tCol = tTbl.columns.find((c) => c.name === r.targetCol)?.id || "";
+        const columnIds = (table: CanvasTable, names: string[]) =>
+          names.flatMap((name) => table.columns.find((c) => c.name === name)?.id ?? []);
+        const sourceColumnIds = columnIds(sTbl, r.sourceColumns);
+        const targetColumnIds = columnIds(tTbl, r.targetColumns);
+        // A column this login can't see: half a key would be wrong.
+        if (sourceColumnIds.length !== r.sourceColumns.length ||
+            targetColumnIds.length !== r.targetColumns.length) return null;
 
         return {
           id: crypto.randomUUID(),
-          name: "",
+          name: r.name,
           sourceTableId: sTbl.id,
-          sourceColumnId: sCol,
+          sourceColumnId: sourceColumnIds[0],
+          ...(sourceColumnIds.length > 1 && { sourceColumnIds }),
           targetTableId: tTbl.id,
-          targetColumnId: tCol,
+          targetColumnId: targetColumnIds[0],
+          ...(targetColumnIds.length > 1 && { targetColumnIds }),
           cardinality: "One to many",
           onUpdate: "No action",
           onDelete: "No action",

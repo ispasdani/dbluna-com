@@ -8,38 +8,10 @@ import {
 import { buildContentSecurityPolicy, generateCspNonce } from "@/lib/csp";
 import { isCrossSiteRequest } from "@/lib/request-origin";
 
-// Public routes that don't require sign-in — includes `/d` and `/d/[id]` so
-// visitors can use the local-first editor immediately without an account.
-const isPublicRoute = createRouteMatcher([
-  "/",
-  "/sign-in(.*)",
-  "/sign-up(.*)",
-
-  // Public marketing/docs
-  "/userDocs(.*)",
-  "/blog(.*)",
-  "/about(.*)",
-  "/pricing(.*)",
-  "/contact(.*)",
-  "/privacy-policy(.*)",
-  "/terms-of-service(.*)",
-  "/cookie-policy(.*)",
-
-  // SEO files
-  "/sitemap.xml",
-  "/robots.txt",
-
-  // Webhooks / endpoints that must remain public
-  "/clerk(.*)",
-
-  // Local-first editor & read-only share-link viewer
-  "/d",
-  "/d/(.*)",
-]);
-
-// Cloud-specific `/d/*` routes that still require an authenticated Clerk user
-// (accepting an email invite or pulling a cloud diagram onto a new device).
-const isProtectedDiagramRoute = createRouteMatcher([
+// Pages that need an account: accepting an email invite, or pulling a cloud
+// diagram onto a new device. Every other page is public, so an unknown address
+// gets the 404 page instead of a sign-in. A new private page must be added here.
+const isProtectedRoute = createRouteMatcher([
   "/d/join(.*)",
   "/d/cloud(.*)",
 ]);
@@ -70,8 +42,7 @@ export default clerkMiddleware(
       return NextResponse.next();
     }
 
-    // Require sign-in for cloud bootstrap/invite routes and any non-public routes.
-    if (isProtectedDiagramRoute(req) || !isPublicRoute(req)) {
+    if (isProtectedRoute(req)) {
       await auth.protect();
     }
 

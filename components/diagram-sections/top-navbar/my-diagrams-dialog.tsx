@@ -67,7 +67,7 @@ function CloudAction({ id }: { id: string }) {
         type="button"
         className={styles.btn}
         disabled={isBusy}
-        title="Stop syncing and keep it on this device only"
+        title="Keep it on this device only. Deletes the cloud copy and its version history."
         onClick={() => {
           void makeLocalOnly().then((result) => {
             if (!result.ok && result.message) alert(result.message);
@@ -614,8 +614,8 @@ export function MyDiagramsDialog({ open, onOpenChange, readOnly = false }: MyDia
                 ? isDeleteTargetNonOwner
                   ? "You'll leave this shared cloud diagram and remove your local copy from this device. Other members won't be affected."
                   : deleteTargetCollaboratorCount > 0
-                    ? `${deleteTargetCollaboratorCount} ${deleteTargetCollaboratorCount === 1 ? "collaborator" : "collaborators"} will lose cloud access to this diagram (their local copies stay on their devices). It's removed from this device and moved to trash in the cloud.`
-                    : "It's removed from this device and moved to trash in the cloud. This can't be undone here."
+                    ? `${deleteTargetCollaboratorCount} ${deleteTargetCollaboratorCount === 1 ? "collaborator" : "collaborators"} will lose cloud access to this diagram (their local copies stay on their devices). It's permanently deleted from this device and the cloud, with its version history. This can't be undone.`
+                    : "It's permanently deleted from this device and the cloud, with its version history. This can't be undone."
                 : "It's removed from this device permanently. This can't be undone."}
             </AlertDialogDescription>
           </AlertDialogHeader>

@@ -107,6 +107,7 @@ export default defineSchema({
     isDeleted: v.optional(v.boolean()),
   })
     .index("by_owner", ["ownerId"])
+    .index("by_deleted", ["isDeleted"])
     .index("by_publicId", ["publicId"]),
 
   diagramMembers: defineTable({

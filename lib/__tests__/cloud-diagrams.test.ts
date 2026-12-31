@@ -107,6 +107,37 @@ describe("cloud diagrams", () => {
     expect(list).toEqual([{ _id: diagramId, name: "Shop", updatedAt: expect.any(Number) }]);
   });
 
+  it.each(["deleteDiagram", "disconnectFromCloud"] as const)("%s erases the diagram, its history and chat, and nothing else", async (how) => {
+    const { t, ada, userId, diagramId, save, count } = await setup();
+    const other = await ada.mutation(api.diagrams.create, { name: "Other", content: pack("other"), camera });
+    vi.advanceTimersByTime(1000);
+    await save("v1", "Named");
+    await t.run(async (ctx) => {
+      await ctx.db.insert("aiChatMessages", { diagramId, messageId: "m", role: "user", parts: [], createdBy: userId, createdAt: 0 });
+      // More than one run's worth.
+      for (let i = 0; i < 12; i++) await ctx.db.insert("diagramContents", { diagramId, data: new ArrayBuffer(900_000) });
+    });
+
+    await ada.mutation(api.diagrams[how], { diagramId });
+    expect(await ada.query(api.diagrams.get, { diagramId })).toBeNull();
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+    expect(await count("diagrams")).toBe(1);
+    expect(await count("diagramVersions")).toBe(1);
+    expect(await count("diagramContents")).toBe(2);
+    expect(await t.run(async (ctx) => (await ctx.db.query("aiChatMessages").collect()).length)).toBe(0);
+    expect(unpack((await ada.query(api.diagrams.get, { diagramId: other.diagramId }))!.content)).toBe("other");
+  });
+
+  it("erases diagrams that an older version only hid", async () => {
+    const { t, diagramId, count } = await setup();
+    await t.run((ctx) => ctx.db.patch(diagramId, { isDeleted: true }));
+    await t.mutation(internal.diagramDeletion.eraseDeleted, {});
+    for (const table of ["diagrams", "diagramVersions", "diagramContents"] as const) {
+      expect(await count(table)).toBe(0);
+    }
+  });
+
   it("deletes an account's data over several runs", async () => {
     const { t, diagramId, count } = await setup();
     await t.run(async (ctx) => {
