@@ -4,6 +4,7 @@ import { fetchMutation, fetchQuery } from "convex/nextjs";
 import { ConvexError } from "convex/values";
 import { api } from "@/convex/_generated/api";
 import { EDITING_GATE_ENABLED } from "@/lib/feature-flags";
+import { groupForeignKeys, type ForeignKeyRow, type ImportedForeignKey } from "@/lib/import-foreign-keys";
 import { resolvePublicHost, validatePort } from "@/lib/network-guard";
 
 type Engine = "postgresql" | "sqlserver";
@@ -38,13 +39,6 @@ interface TableInfo {
   columns: ColumnInfo[];
 }
 
-interface Relationship {
-  sourceTable: string;
-  sourceCol: string;
-  targetTable: string;
-  targetCol: string;
-}
-
 interface PostgresColumnRow {
   table_schema: string;
   table_name: string;
@@ -54,15 +48,6 @@ interface PostgresColumnRow {
   is_pk: boolean;
 }
 
-interface PostgresRelRow {
-  source_schema: string;
-  source_table: string;
-  source_col: string;
-  target_schema: string;
-  target_table: string;
-  target_col: string;
-}
-
 interface SqlServerColumnRow {
   schema_name: string;
   table_name: string;
@@ -70,15 +55,6 @@ interface SqlServerColumnRow {
   data_type: string;
   is_nullable: boolean;
   is_pk: boolean | number;
-}
-
-interface SqlServerRelRow {
-  source_schema: string;
-  source_table: string;
-  source_col: string;
-  target_schema: string;
-  target_table: string;
-  target_col: string;
 }
 
 interface PgClientLike {
@@ -99,7 +75,7 @@ const formatPostgresTableName = (schema: string, table: string) =>
 async function fetchPostgresSchema(
   conn: ResolvedConnection,
   isProduction: boolean,
-): Promise<{ tables: TableInfo[]; relationships: Relationship[] }> {
+): Promise<{ tables: TableInfo[]; relationships: ImportedForeignKey[] }> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { Client } = require("pg") as PgModule;
   const client = new Client({
@@ -124,6 +100,8 @@ async function fetchPostgresSchema(
   await client.connect();
 
   try {
+    // Keys come from pg_catalog: information_schema hides constraints from a
+    // login that can only read the tables, which is the login to import with.
     const { rows } = await client.query<PostgresColumnRow>(
       `SELECT
          c.table_schema,
@@ -134,19 +112,19 @@ async function fetchPostgresSchema(
          CASE WHEN pk.column_name IS NOT NULL THEN true ELSE false END AS is_pk
        FROM information_schema.columns c
        LEFT JOIN (
-         SELECT kcu.table_schema, kcu.table_name, kcu.column_name
-         FROM information_schema.table_constraints tc
-         JOIN information_schema.key_column_usage kcu
-           ON tc.constraint_name = kcu.constraint_name
-          AND tc.table_schema    = kcu.table_schema
-         WHERE tc.constraint_type = 'PRIMARY KEY'
+         SELECT n.nspname::text AS table_schema, t.relname::text AS table_name, a.attname::text AS column_name
+         FROM pg_catalog.pg_constraint con
+         JOIN pg_catalog.pg_class t ON t.oid = con.conrelid
+         JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
+         JOIN pg_catalog.pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = ANY (con.conkey)
+         WHERE con.contype = 'p'
        ) pk
          ON pk.table_schema = c.table_schema
         AND pk.table_name   = c.table_name
         AND pk.column_name  = c.column_name
-       WHERE c.table_schema NOT IN ('pg_catalog', 'information_schema')
-         AND c.table_schema NOT LIKE 'pg_%'
-         AND c.table_name   NOT LIKE 'pg_%'
+       WHERE c.table_schema <> 'information_schema'
+         AND left(c.table_schema::text, 3) <> 'pg_'
+         AND left(c.table_name::text, 3) <> 'pg_'
        ORDER BY c.table_schema, c.table_name, c.ordinal_position`,
     );
     const tables = groupColumns(
@@ -159,32 +137,31 @@ async function fetchPostgresSchema(
       })),
     );
 
-    const relRes = await client.query<PostgresRelRow>(
+    const relRes = await client.query<ForeignKeyRow>(
       `SELECT
-          tc.table_schema  AS source_schema,
-          tc.table_name    AS source_table,
-          kcu.column_name  AS source_col,
-          ccu.table_schema AS target_schema,
-          ccu.table_name   AS target_table,
-          ccu.column_name  AS target_col
-       FROM information_schema.table_constraints AS tc
-       JOIN information_schema.key_column_usage AS kcu
-         ON tc.constraint_name = kcu.constraint_name
-        AND tc.table_schema    = kcu.table_schema
-       JOIN information_schema.constraint_column_usage AS ccu
-         ON ccu.constraint_name = tc.constraint_name
-        AND ccu.table_schema    = tc.table_schema
-       WHERE tc.constraint_type = 'FOREIGN KEY'
-         AND tc.table_schema NOT IN ('pg_catalog', 'information_schema')
-         AND tc.table_schema NOT LIKE 'pg_%'`,
+          con.oid::text   AS constraint_id,
+          con.conname     AS constraint_name,
+          sn.nspname      AS source_schema,
+          st.relname      AS source_table,
+          sa.attname      AS source_col,
+          tn.nspname      AS target_schema,
+          tt.relname      AS target_table,
+          ta.attname      AS target_col
+       FROM pg_catalog.pg_constraint con
+       CROSS JOIN LATERAL unnest(con.conkey, con.confkey) WITH ORDINALITY AS k(source_attnum, target_attnum, ord)
+       JOIN pg_catalog.pg_class st ON st.oid = con.conrelid
+       JOIN pg_catalog.pg_namespace sn ON sn.oid = st.relnamespace
+       JOIN pg_catalog.pg_attribute sa ON sa.attrelid = con.conrelid AND sa.attnum = k.source_attnum
+       JOIN pg_catalog.pg_class tt ON tt.oid = con.confrelid
+       JOIN pg_catalog.pg_namespace tn ON tn.oid = tt.relnamespace
+       JOIN pg_catalog.pg_attribute ta ON ta.attrelid = con.confrelid AND ta.attnum = k.target_attnum
+       WHERE con.contype = 'f'
+         AND sn.nspname <> 'information_schema'
+         AND left(sn.nspname::text, 3) <> 'pg_'
+       ORDER BY sn.nspname, st.relname, con.conname, con.oid, k.ord`,
     );
 
-    const relationships: Relationship[] = relRes.rows.map((r) => ({
-      sourceTable: formatPostgresTableName(r.source_schema, r.source_table),
-      sourceCol: r.source_col,
-      targetTable: formatPostgresTableName(r.target_schema, r.target_table),
-      targetCol: r.target_col,
-    }));
+    const relationships = groupForeignKeys(relRes.rows, formatPostgresTableName);
 
     return { tables, relationships };
   } finally {
@@ -196,7 +173,7 @@ async function fetchPostgresSchema(
 async function fetchSqlServerSchema(
   conn: ResolvedConnection,
   isProduction: boolean,
-): Promise<{ tables: TableInfo[]; relationships: Relationship[] }> {
+): Promise<{ tables: TableInfo[]; relationships: ImportedForeignKey[] }> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const sql = require("mssql");
 
@@ -221,6 +198,8 @@ async function fetchSqlServerSchema(
   pool.on("error", () => {});
   await pool.connect();
   try {
+    // The primary key's own index, not index 1: that is the clustered index,
+    // which can be on other columns.
     const { recordset } = (await pool.request().query(`
       SELECT 
           s.name AS schema_name,
@@ -228,13 +207,15 @@ async function fetchSqlServerSchema(
           c.name AS column_name,
           ty.name AS data_type,
           c.is_nullable,
-          CAST(ISNULL(ic.index_id, 0) AS BIT) AS is_pk
+          CAST(CASE WHEN ic.column_id IS NULL THEN 0 ELSE 1 END AS BIT) AS is_pk
       FROM sys.tables t
       JOIN sys.schemas s ON t.schema_id = s.schema_id
       JOIN sys.columns c ON t.object_id = c.object_id
       JOIN sys.types ty ON c.user_type_id = ty.user_type_id
-      LEFT JOIN sys.index_columns ic ON ic.object_id = c.object_id AND ic.column_id = c.column_id AND ic.index_id = 1
+      LEFT JOIN sys.indexes pk ON pk.object_id = t.object_id AND pk.is_primary_key = 1
+      LEFT JOIN sys.index_columns ic ON ic.object_id = pk.object_id AND ic.index_id = pk.index_id AND ic.column_id = c.column_id
       WHERE t.is_ms_shipped = 0
+      ORDER BY s.name, t.name, c.column_id
     `)) as { recordset: SqlServerColumnRow[] };
 
     const tables = groupColumns(
@@ -249,6 +230,8 @@ async function fetchSqlServerSchema(
 
     const relRes = (await pool.request().query(`
       SELECT 
+          CAST(fk.object_id AS VARCHAR(20)) AS constraint_id,
+          fk.name AS constraint_name,
           s1.name AS source_schema,
           t1.name AS source_table,
           c1.name AS source_col,
@@ -263,14 +246,13 @@ async function fetchSqlServerSchema(
       JOIN sys.tables t2 ON fk.referenced_object_id = t2.object_id
       JOIN sys.schemas s2 ON t2.schema_id = s2.schema_id
       JOIN sys.columns c2 ON fkc.referenced_object_id = c2.object_id AND fkc.referenced_column_id = c2.column_id
-    `)) as { recordset: SqlServerRelRow[] };
+      ORDER BY s1.name, t1.name, fk.name, fk.object_id, fkc.constraint_column_id
+    `)) as { recordset: ForeignKeyRow[] };
 
-    const relationships: Relationship[] = relRes.recordset.map((r) => ({
-      sourceTable: `[${r.source_schema}].[${r.source_table}]`,
-      sourceCol: r.source_col,
-      targetTable: `[${r.target_schema}].[${r.target_table}]`,
-      targetCol: r.target_col,
-    }));
+    const relationships = groupForeignKeys(
+      relRes.recordset,
+      (schema, table) => `[${schema}].[${table}]`,
+    );
 
     return { tables, relationships };
   } finally {
