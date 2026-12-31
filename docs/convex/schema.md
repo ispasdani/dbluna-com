@@ -44,7 +44,7 @@ Written by the Clerk webhook (`createUser`, `updateUser`, `applySubscriptionEven
 | `publicId?` | Indexed; not used by share links, which never touch Convex. |
 | `contentId?` | The `diagramContents` row. Unset only on rows from before 31 Dec 2026, which hold the contents as plain fields. |
 | `camera` | `x, y, zoom`. |
-| `isDeleted?` | Soft delete. |
+| `isDeleted?` | Hidden everywhere, and about to be erased by `diagramDeletion.eraseDeleted`. |
 
 ## `diagramContents`
 

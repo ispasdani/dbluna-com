@@ -8,6 +8,7 @@ import {
   requireProDiagramEditor,
 } from "./guards";
 import { insertContent, NO_LEGACY_FIELDS, readContent, replaceContent } from "./diagramContents";
+import { deleteDiagramForGood } from "./diagramDeletion";
 import { insertVersion, maybeAutoSnapshot } from "./diagramVersions";
 
 const generatePublicId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 16);
@@ -247,8 +248,8 @@ export const update = mutation({
  * Real deletion (My Diagrams): owner-only, cascades immediately by removing
  * all memberships, pending invites, and presence rows so collaborators lose
  * cloud access right away (their local copies survive as local-only via
- * use-cloud-reconciliation.ts). Soft-deletes the diagram doc itself and keeps
- * diagramVersions intact.
+ * use-cloud-reconciliation.ts). The contents, history and chat are erased
+ * right after, as the privacy policy promises; there is no undo.
  */
 export const deleteDiagram = mutation({
   args: { diagramId: v.id("diagrams") },
@@ -294,7 +295,7 @@ export const deleteDiagram = mutation({
       ...presence.map((row) => ctx.db.delete(row._id)),
     ]);
 
-    await ctx.db.patch(args.diagramId, { isDeleted: true });
+    await deleteDiagramForGood(ctx, args.diagramId);
   },
 });
 
@@ -302,6 +303,8 @@ export const deleteDiagram = mutation({
  * "Make local-only" (useCloudSync): owner-only, keeps the safety guard
  * requiring all collaborators to be removed first so a harmless-sounding
  * disconnect never silently cuts off teammates.
+ * Erases the cloud copy like deleteDiagram, so the client must hold the
+ * newest version first (hooks/use-cloud-sync.ts).
  */
 export const disconnectFromCloud = mutation({
   args: { diagramId: v.id("diagrams") },
@@ -353,6 +356,6 @@ export const disconnectFromCloud = mutation({
       ...presence.map((row) => ctx.db.delete(row._id)),
     ]);
 
-    await ctx.db.patch(args.diagramId, { isDeleted: true });
+    await deleteDiagramForGood(ctx, args.diagramId);
   },
 });

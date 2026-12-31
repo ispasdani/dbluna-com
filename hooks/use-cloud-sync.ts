@@ -71,8 +71,21 @@ export function useCloudSync(localId: string) {
     const cloudId = diagram.cloudId;
     try {
       const pulled = await pullCloudDiagram(cloudId);
+      // Disconnecting erases the cloud copy, so never do it without the newest one here.
+      if (!pulled.ok) {
+        return { ok: false, message: "Couldn't fetch the latest version from the cloud. Please try again." };
+      }
       // Takes a newer cloud copy unless this device has edits it hasn't sent.
-      if (pulled.ok) offerRemoteDiagram(localId, pulled);
+      offerRemoteDiagram(localId, pulled);
+      const lastSyncedAt = useCanvasStore.getState().diagrams[localId]?.lastSyncedAt ?? 0;
+      if (lastSyncedAt < pulled.remoteUpdatedAt) {
+        return {
+          ok: false,
+          message:
+            "The cloud has a newer version that doesn't include this device's latest edits. " +
+            "Open the diagram and choose which to keep first.",
+        };
+      }
 
       const result = await disconnectCloudDiagram(cloudId);
       if (!result.ok) return { ok: false, message: result.message };

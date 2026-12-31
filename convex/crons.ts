@@ -9,4 +9,11 @@ crons.interval(
   internal.diagramPresence.cleanupStale
 );
 
+crons.interval(
+  "erase deleted diagrams",
+  { hours: 24 },
+  internal.diagramDeletion.eraseDeleted,
+  {}
+);
+
 export default crons;

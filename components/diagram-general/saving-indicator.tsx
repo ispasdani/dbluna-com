@@ -218,7 +218,7 @@ export function SavingIndicator() {
                 </span>
                 <span className={menu.text}>
                   Keep on this device only
-                  <small>Removes the cloud copy; other devices lose access</small>
+                  <small>Deletes the cloud copy and version history; other devices lose access</small>
                 </span>
               </Menu.Item>
             ) : (
