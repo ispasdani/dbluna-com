@@ -10,7 +10,8 @@ Defined in `convex/schema.ts`, which is the source of truth; this is a map of it
 | `diagramMembers` | Person with access to a diagram | `by_diagram`, `by_user`, `by_diagram_and_user` |
 | `diagramInvites` | Pending or used email invite | `by_token`, `by_diagram` |
 | `diagramPresence` | Person currently viewing a diagram | `by_diagram`, `by_diagram_and_user` |
-| `diagramVersions` | Saved version of a diagram | `by_diagram`, `by_diagram_and_created` |
+| `diagramVersions` | Saved version of a diagram | `by_diagram`, `by_diagram_and_created`, `by_diagram_and_kind` |
+| `diagramContents` | Contents of one diagram or one version | `by_diagram` |
 | `aiChatMessages` | Chat message on a cloud diagram | `by_diagram`, `by_diagram_and_created` |
 | `aiChatReservations` | Started AI turn | `by_user_and_created` |
 | `aiChatSpend` | Calendar month of org-wide AI spend | `by_period` |
@@ -41,13 +42,21 @@ Written by the Clerk webhook (`createUser`, `updateUser`, `applySubscriptionEven
 |---|---|
 | `ownerId`, `name`, `createdAt`, `updatedAt` | `updatedAt` is also the conflict check: `update` needs the caller's `expectedUpdatedAt` to match. |
 | `publicId?` | Indexed; not used by share links, which never touch Convex. |
+| `contentId?` | The `diagramContents` row. Unset only on rows from before 31 Dec 2026, which hold the contents as plain fields. |
+| `camera` | `x, y, zoom`. |
+| `isDeleted?` | Soft delete. |
+
+## `diagramContents`
+
+`diagramId`, `data` (bytes). `data` is gzipped JSON, written and read by `lib/diagram-content.ts`. Each row belongs to one diagram or one version. Inside:
+
+| Field | Notes |
+|---|---|
 | `tables[]` | `id, name, x, y, color, isLocked?, comment?, description?, primaryKey?, sqlServerIndexes?, columns[]`. A column is `id, name, type, isPrimaryKey, isNotNull, isUnique, isAutoIncrement, defaultExpression?, computedExpression?, description?`. |
 | `relationships[]` | `sourceTableId/ColumnId`, `targetTableId/ColumnId`, optional multi-column `sourceColumnIds`/`targetColumnIds`, `cardinality`, `onUpdate`, `onDelete`. |
 | `areas[]`, `notes[]` | Position, size, title, colour, lock; areas have `zIndex`, notes have `content`. |
-| `camera` | `x, y, zoom`. |
-| `enums?`, `tableGroups?` | From DBML. |
-| `project?` | `name?`, `databaseType?`, `note?`, and from BACPAC import `sqlServerViews?` and `sqlServerObjects?` (types, procedures, functions, triggers, sequences, synonyms), each with `definition?`, `description?` and `dependencies[]`. |
-| `isDeleted?` | Soft delete. |
+| `enums[]`, `tableGroups[]` | From DBML. |
+| `project` (or null) | `name?`, `databaseType?`, `note?`, and from BACPAC import `sqlServerViews?` and `sqlServerObjects?` (types, procedures, functions, triggers, sequences, synonyms), each with `definition?`, `description?` and `dependencies[]`. |
 
 ## `diagramMembers`
 
@@ -63,7 +72,7 @@ Written by the Clerk webhook (`createUser`, `updateUser`, `applySubscriptionEven
 
 ## `diagramVersions`
 
-`diagramId`, `createdAt`, `createdBy`, `kind` (`promotion` when first saved to the cloud, `auto`, `manual`), `label?` (manual only), then a full copy of the diagram's content fields (same shapes as `diagrams`). Only the newest 20 `auto` versions are kept.
+`diagramId`, `createdAt`, `createdBy`, `kind` (`promotion` when first saved to the cloud, `auto`, `manual`), `label?` (manual only), `name`, `camera` and its own `contentId`. Only the newest 20 `auto` versions are kept.
 
 ## `aiChatMessages`
 

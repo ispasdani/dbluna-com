@@ -165,7 +165,6 @@ export function MyDiagramsDialog({ open, onOpenChange, readOnly = false }: MyDia
   const undiscoveredCloudDiagrams = useMemo(
     () =>
       (cloudDiagrams ?? [])
-        .filter((d): d is NonNullable<typeof d> => d !== null)
         .filter((d) => !localCloudIds.has(d._id)),
     [cloudDiagrams, localCloudIds]
   );

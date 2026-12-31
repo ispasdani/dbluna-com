@@ -75,7 +75,18 @@ export function useCloudReconciliation(id: string): { ready: boolean } {
     }
 
     // Merges now, or holds the copy while this device has unsaved edits.
-    offerRemoteDiagram(id, mapCloudDoc(remote));
+    let copy: ReturnType<typeof mapCloudDoc>;
+    try {
+      copy = mapCloudDoc(remote);
+    } catch (err) {
+      // Keep the local copy and the link: the cloud copy exists, but this
+      // version of the app can't read it.
+      console.warn("[cloud] could not read the cloud copy", err);
+      useCanvasStore.getState().setCloudSyncErrorReason("unknown");
+      useCanvasStore.getState().setCloudSyncStatus("error");
+      return;
+    }
+    offerRemoteDiagram(id, copy);
   }, [id, needsPull, cloudId, remote, isAuthLoading, isAuthenticated]);
 
   const ready = !needsPull || remote !== undefined || timedOutId === id;

@@ -19,7 +19,7 @@ How data moves through DBLuna. As of 16 Nov 2026.
 ```
 
 - **Local** (everyone): the diagram is a Zustand store persisted to IndexedDB with a debounced write. It never leaves the browser unless shared or saved to the cloud.
-- **Cloud** (Pro, per diagram): `diagrams.create` copies it to Convex. From then on `use-cloud-autosave` debounces `diagrams.update`, and `use-cloud-reconciliation` subscribes to the Convex copy so collaborators' saves appear live. The local copy stays. A save made against an old `updatedAt` is refused with `CONFLICT` and the conflict banner asks what to do.
+- **Cloud** (Pro, per diagram): `diagrams.create` copies it to Convex. From then on `use-cloud-autosave` debounces `diagrams.update`, and `use-cloud-reconciliation` subscribes to the Convex copy so collaborators' saves appear live. The contents travel and are stored compressed ([decision 14](../decisions.md)). The local copy stays. A save made against an old `updatedAt` is refused with `CONFLICT` and the conflict banner asks what to do.
 - **Share link**: no server at all. The diagram is compressed into the URL fragment and opened read-only at `/d/view`.
 
 ## Auth and billing

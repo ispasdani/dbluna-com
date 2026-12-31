@@ -2,7 +2,7 @@ import { getDiagramSnapshot, useCanvasStore } from "@/store/useCanvasStore";
 import { useEditorStore, type Camera } from "@/store/useEditorStore";
 import { useUpgradeToastStore } from "@/store/useUpgradeToastStore";
 import { useConflictBannerStore } from "@/store/useConflictBannerStore";
-import { pushCloudDiagram, type CloudDiagramPayload, type mapCloudDoc } from "@/lib/diagram-persistence";
+import { pushCloudDiagram, type CloudDiagramPayload, type CloudFailureReason, type mapCloudDoc } from "@/lib/diagram-persistence";
 
 // The rules that decide when local edits go up and when remote edits come down.
 // Kept out of the React hooks so both directions share one answer to "does this
@@ -201,7 +201,7 @@ function settle(id: string, signature: string) {
   tryMerge(id);
 }
 
-function reportFailure(id: string, reason: "not-pro" | "unauthorized" | "network" | "unknown" | "conflict") {
+function reportFailure(id: string, reason: CloudFailureReason) {
   const store = useCanvasStore.getState();
   store.setCloudSyncStatus("error");
   store.setCloudSyncErrorReason(reason === "unauthorized" ? "unknown" : reason);

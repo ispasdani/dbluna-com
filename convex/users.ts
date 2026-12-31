@@ -1,4 +1,4 @@
-import { ConvexError, v } from "convex/values";
+import { ConvexError, getConvexSize, v, type GenericId, type Value } from "convex/values";
 import {
   internalMutation,
   internalQuery,
@@ -6,7 +6,8 @@ import {
   query,
   type MutationCtx,
 } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
+import type { Id, TableNames } from "./_generated/dataModel";
 import {
   getCurrentUserDoc,
   isPro,
@@ -593,9 +594,13 @@ export const applySubscriptionEvent = internalMutation({
   },
 });
 
+// Per run of deleteUser. Convex allows 16 MiB read; deleting a row reads it again.
+const DELETE_BATCH_BYTES = 4 * 1024 * 1024;
+const DELETE_BATCH_ROWS = 1000;
+
 export const deleteUser = internalMutation({
   args: { clerkId: v.string() },
-  async handler(ctx, args) {
+  async handler(ctx, args): Promise<{ deleted: boolean }> {
     const user = await ctx.db
       .query("users")
       .withIndex("by_clerk_id", (q) => q.eq("clerkId", args.clerkId))
@@ -605,44 +610,39 @@ export const deleteUser = internalMutation({
     // redelivered user.deleted must succeed cleanly instead of failing forever.
     if (!user) return { deleted: false };
 
-    // Clean up diagrams owned by this user and their child rows.
-    const ownedDiagrams = await ctx.db
+    // Clean up diagrams owned by this user and their child rows. All of it can
+    // exceed what one transaction may read, so stop when the budget is spent
+    // and carry on in a new run. The user row goes last, which makes a rerun
+    // pick up where this one stopped.
+    const budget = { bytes: DELETE_BATCH_BYTES, rows: DELETE_BATCH_ROWS };
+    const drain = async (
+      rows: AsyncIterable<{ _id: GenericId<TableNames> }>
+    ): Promise<boolean> => {
+      for await (const row of rows) {
+        await ctx.db.delete(row._id);
+        budget.bytes -= getConvexSize(row as unknown as Value);
+        budget.rows -= 1;
+        if (budget.bytes <= 0 || budget.rows <= 0) return false;
+      }
+      return true;
+    };
+    const ownedDiagrams = ctx.db
       .query("diagrams")
-      .withIndex("by_owner", (q) => q.eq("ownerId", user._id))
-      .collect();
+      .withIndex("by_owner", (q) => q.eq("ownerId", user._id));
 
-    for (const diagram of ownedDiagrams) {
-      const [members, invites, versions, presence, chatMessages] = await Promise.all([
-        ctx.db
-          .query("diagramMembers")
-          .withIndex("by_diagram", (q) => q.eq("diagramId", diagram._id))
-          .collect(),
-        ctx.db
-          .query("diagramInvites")
-          .withIndex("by_diagram", (q) => q.eq("diagramId", diagram._id))
-          .collect(),
-        ctx.db
-          .query("diagramVersions")
-          .withIndex("by_diagram", (q) => q.eq("diagramId", diagram._id))
-          .collect(),
-        ctx.db
-          .query("diagramPresence")
-          .withIndex("by_diagram", (q) => q.eq("diagramId", diagram._id))
-          .collect(),
-        ctx.db
-          .query("aiChatMessages")
-          .withIndex("by_diagram", (q) => q.eq("diagramId", diagram._id))
-          .collect(),
-      ]);
-
-      await Promise.all([
-        ...members.map((row) => ctx.db.delete(row._id)),
-        ...invites.map((row) => ctx.db.delete(row._id)),
-        ...versions.map((row) => ctx.db.delete(row._id)),
-        ...presence.map((row) => ctx.db.delete(row._id)),
-        ...chatMessages.map((row) => ctx.db.delete(row._id)),
-      ]);
-      await ctx.db.delete(diagram._id);
+    for await (const { _id: diagramId } of ownedDiagrams) {
+      const emptied =
+        (await drain(ctx.db.query("diagramMembers").withIndex("by_diagram", (q) => q.eq("diagramId", diagramId)))) &&
+        (await drain(ctx.db.query("diagramInvites").withIndex("by_diagram", (q) => q.eq("diagramId", diagramId)))) &&
+        (await drain(ctx.db.query("diagramPresence").withIndex("by_diagram", (q) => q.eq("diagramId", diagramId)))) &&
+        (await drain(ctx.db.query("diagramVersions").withIndex("by_diagram", (q) => q.eq("diagramId", diagramId)))) &&
+        (await drain(ctx.db.query("diagramContents").withIndex("by_diagram", (q) => q.eq("diagramId", diagramId)))) &&
+        (await drain(ctx.db.query("aiChatMessages").withIndex("by_diagram", (q) => q.eq("diagramId", diagramId))));
+      if (!emptied) {
+        await ctx.scheduler.runAfter(0, internal.users.deleteUser, args);
+        return { deleted: false };
+      }
+      await ctx.db.delete(diagramId);
     }
 
     // Remove remaining collaborator memberships and presence on shared diagrams.

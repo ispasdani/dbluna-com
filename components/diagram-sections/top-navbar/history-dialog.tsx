@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useAuth } from "@clerk/nextjs";
 import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
+import { DiagramTooLargeError } from "@/lib/diagram-content";
+import { toCloudArgs } from "@/lib/diagram-persistence";
 import { AlertCircle, Cloud, History, Loader2, RotateCcw, Save, Sparkles } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -103,7 +105,7 @@ export function HistoryDialog({ open, onOpenChange, localId }: HistoryDialogProp
     try {
       const result = await updateDiagram({
         diagramId: cloudId,
-        ...payload,
+        ...toCloudArgs(payload),
         expectedUpdatedAt: diagram.lastSyncedAt ?? 0,
         // Always non-empty so the server always creates a manual version on
         // this specific action, even if the user left the label blank.
@@ -114,9 +116,11 @@ export function HistoryDialog({ open, onOpenChange, localId }: HistoryDialogProp
       setLabelInput("");
     } catch (err) {
       setErrorMessage(
-        err instanceof ConvexError && typeof err.data === "string"
-          ? err.data
-          : "Couldn't save this version. Try again."
+        err instanceof DiagramTooLargeError
+          ? err.message
+          : err instanceof ConvexError && typeof err.data === "string"
+            ? err.data
+            : "Couldn't save this version. Try again."
       );
     } finally {
       setIsSaving(false);

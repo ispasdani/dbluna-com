@@ -91,3 +91,13 @@ Luna is open to every signed-in user on their own key (OpenAI, Anthropic, Google
 **Why:** the editor costs us nothing to run, so charging for it limited growth without protecting margin. Cloud storage, server-side imports and model spend do cost us, so they're what Pro pays for. Routing own-key turns through our route, rather than calling providers from the browser, reused the prompt, tools and size checks. The cost is that keys pass through our server, which the logging rule in `lib/ai/provider-errors.ts` and its tests guard. No custom provider endpoints: OpenRouter covers other models, and arbitrary URLs would be server-side request forgery.
 
 Detail: [`plans/byok-and-free-tier-plan.md`](plans/byok-and-free-tier-plan.md).
+
+## 14. Cloud diagrams are stored compressed
+
+Decided 31 Dec 2026. A cloud diagram's contents are gzipped JSON in one bytes field (`lib/diagram-content.ts`), in their own `diagramContents` row. Versions work the same way.
+
+**Why:** Convex caps a document at 1 MiB and a transaction at 16 MiB read. A real 363-table SQL Server schema took 881 KB as plain fields, and autosave failed for good at its 15th version, because pruning loaded every version in full. Compressed it takes about 170 KB, and pruning, lists and permission checks no longer load contents at all.
+
+**Trade-offs:** contents can't be read in the Convex dashboard or validated by Convex, so the browser checks the shape when saving and opening. A diagram over 1 MB compressed (roughly 2,000 tables like the one above) can't sync, and the app says so. Splitting contents over several rows would lift that; it waits until someone needs it.
+
+Diagrams saved in the old format still open, and convert when next saved. `npx convex run diagramContents:convertLegacy` converts the rest. When no deployment has any left, delete the legacy section of `convex/diagramContents.ts` and the legacy fields in `convex/schema.ts`.

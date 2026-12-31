@@ -88,143 +88,21 @@ export default defineSchema({
 
     publicId: v.optional(v.string()),
 
-    // 1) Tables & Columns
-    tables: v.array(
-      v.object({
-        id: v.string(),
-        name: v.string(),
-        x: v.number(),
-        y: v.number(),
-        color: v.string(),
-        isLocked: v.optional(v.boolean()),
-        comment: v.optional(v.string()),
-        description: v.optional(v.string()),
-        primaryKey: v.optional(v.array(v.string())),
-        sqlServerIndexes: v.optional(v.array(v.object({
-          name: v.string(),
-          kind: v.union(v.literal("index"), v.literal("unique constraint")),
-          columns: v.array(v.string()),
-          includedColumns: v.array(v.string()),
-          unique: v.boolean(),
-          filter: v.optional(v.string()),
-        }))),
-        columns: v.array(
-          v.object({
-            id: v.string(),
-            name: v.string(),
-            type: v.string(),
-            isPrimaryKey: v.boolean(),
-            isNotNull: v.boolean(),
-            isUnique: v.boolean(),
-            isAutoIncrement: v.boolean(),
-            defaultExpression: v.optional(v.string()),
-            computedExpression: v.optional(v.string()),
-            description: v.optional(v.string()),
-          })
-        ),
-      })
-    ),
-
-    // 2) Relationships
-    relationships: v.array(
-      v.object({
-        id: v.string(),
-        name: v.string(),
-        sourceTableId: v.string(),
-        sourceColumnId: v.string(),
-        targetTableId: v.string(),
-        targetColumnId: v.string(),
-        sourceColumnIds: v.optional(v.array(v.string())),
-        targetColumnIds: v.optional(v.array(v.string())),
-        cardinality: v.string(), // "One to one" | "One to many" | ...
-        onUpdate: v.string(),
-        onDelete: v.string(),
-      })
-    ),
-
-    // 3) Areas
-    areas: v.array(
-      v.object({
-        id: v.string(),
-        x: v.number(),
-        y: v.number(),
-        width: v.number(),
-        height: v.number(),
-        title: v.string(),
-        color: v.string(),
-        isLocked: v.boolean(),
-        zIndex: v.number(),
-      })
-    ),
-
-    // 4) Notes
-    notes: v.array(
-      v.object({
-        id: v.string(),
-        x: v.number(),
-        y: v.number(),
-        width: v.number(),
-        height: v.number(),
-        title: v.string(),
-        content: v.string(),
-        color: v.string(),
-        isLocked: v.boolean(),
-      })
-    ),
-
     camera: v.object({
       x: v.number(),
       y: v.number(),
       zoom: v.number(),
     }),
-
-    // 5) Documentation schema metadata (authored via the DBML code editor)
-    enums: v.optional(
-      v.array(
-        v.object({
-          id: v.string(),
-          name: v.string(),
-          note: v.optional(v.string()),
-          values: v.array(
-            v.object({
-              name: v.string(),
-              note: v.optional(v.string()),
-            })
-          ),
-        })
-      )
-    ),
-    tableGroups: v.optional(
-      v.array(
-        v.object({
-          id: v.string(),
-          name: v.string(),
-          tableNames: v.array(v.string()),
-        })
-      )
-    ),
-    project: v.optional(
-      v.object({
-        name: v.optional(v.string()),
-        databaseType: v.optional(v.string()),
-        sqlServerViews: v.optional(v.array(v.object({
-          schema: v.optional(v.string()),
-          name: v.string(),
-          definition: v.optional(v.string()),
-          description: v.optional(v.string()),
-          dependencies: v.array(v.string()),
-        }))),
-        sqlServerObjects: v.optional(v.array(v.object({
-          kind: v.optional(v.union(v.literal("Type"), v.literal("Procedure"), v.literal("Function"), v.literal("Trigger"), v.literal("Sequence"), v.literal("Synonym"))),
-          schema: v.optional(v.string()),
-          name: v.string(),
-          definition: v.optional(v.string()),
-          description: v.optional(v.string()),
-          dependencies: v.array(v.string()),
-        }))),
-        note: v.optional(v.string()),
-      })
-    ),
+    // The contents: gzipped JSON in its own row (lib/diagram-content.ts).
+    // Unset only on rows from before 31 Dec 2026, which hold the legacy fields.
+    contentId: v.optional(v.id("diagramContents")),
+    tables: v.optional(v.any()),
+    relationships: v.optional(v.any()),
+    areas: v.optional(v.any()),
+    notes: v.optional(v.any()),
+    enums: v.optional(v.any()),
+    tableGroups: v.optional(v.any()),
+    project: v.optional(v.any()),
 
     isDeleted: v.optional(v.boolean()),
   })
@@ -272,138 +150,31 @@ export default defineSchema({
     kind: v.union(v.literal("promotion"), v.literal("auto"), v.literal("manual")),
     label: v.optional(v.string()), // only set for kind: "manual"
 
-    // Full snapshot — mirrors diagrams' own content fields.
     name: v.string(),
-    tables: v.array(
-      v.object({
-        id: v.string(),
-        name: v.string(),
-        x: v.number(),
-        y: v.number(),
-        color: v.string(),
-        isLocked: v.optional(v.boolean()),
-        comment: v.optional(v.string()),
-        description: v.optional(v.string()),
-        primaryKey: v.optional(v.array(v.string())),
-        sqlServerIndexes: v.optional(v.array(v.object({
-          name: v.string(),
-          kind: v.union(v.literal("index"), v.literal("unique constraint")),
-          columns: v.array(v.string()),
-          includedColumns: v.array(v.string()),
-          unique: v.boolean(),
-          filter: v.optional(v.string()),
-        }))),
-        columns: v.array(
-          v.object({
-            id: v.string(),
-            name: v.string(),
-            type: v.string(),
-            isPrimaryKey: v.boolean(),
-            isNotNull: v.boolean(),
-            isUnique: v.boolean(),
-            isAutoIncrement: v.boolean(),
-            defaultExpression: v.optional(v.string()),
-            computedExpression: v.optional(v.string()),
-            description: v.optional(v.string()),
-          })
-        ),
-      })
-    ),
-    relationships: v.array(
-      v.object({
-        id: v.string(),
-        name: v.string(),
-        sourceTableId: v.string(),
-        sourceColumnId: v.string(),
-        targetTableId: v.string(),
-        targetColumnId: v.string(),
-        sourceColumnIds: v.optional(v.array(v.string())),
-        targetColumnIds: v.optional(v.array(v.string())),
-        cardinality: v.string(),
-        onUpdate: v.string(),
-        onDelete: v.string(),
-      })
-    ),
-    areas: v.array(
-      v.object({
-        id: v.string(),
-        x: v.number(),
-        y: v.number(),
-        width: v.number(),
-        height: v.number(),
-        title: v.string(),
-        color: v.string(),
-        isLocked: v.boolean(),
-        zIndex: v.number(),
-      })
-    ),
-    notes: v.array(
-      v.object({
-        id: v.string(),
-        x: v.number(),
-        y: v.number(),
-        width: v.number(),
-        height: v.number(),
-        title: v.string(),
-        content: v.string(),
-        color: v.string(),
-        isLocked: v.boolean(),
-      })
-    ),
     camera: v.object({
       x: v.number(),
       y: v.number(),
       zoom: v.number(),
     }),
-    enums: v.optional(
-      v.array(
-        v.object({
-          id: v.string(),
-          name: v.string(),
-          note: v.optional(v.string()),
-          values: v.array(
-            v.object({
-              name: v.string(),
-              note: v.optional(v.string()),
-            })
-          ),
-        })
-      )
-    ),
-    tableGroups: v.optional(
-      v.array(
-        v.object({
-          id: v.string(),
-          name: v.string(),
-          tableNames: v.array(v.string()),
-        })
-      )
-    ),
-    project: v.optional(
-      v.object({
-        name: v.optional(v.string()),
-        databaseType: v.optional(v.string()),
-        sqlServerViews: v.optional(v.array(v.object({
-          schema: v.optional(v.string()),
-          name: v.string(),
-          definition: v.optional(v.string()),
-          description: v.optional(v.string()),
-          dependencies: v.array(v.string()),
-        }))),
-        sqlServerObjects: v.optional(v.array(v.object({
-          kind: v.optional(v.union(v.literal("Type"), v.literal("Procedure"), v.literal("Function"), v.literal("Trigger"), v.literal("Sequence"), v.literal("Synonym"))),
-          schema: v.optional(v.string()),
-          name: v.string(),
-          definition: v.optional(v.string()),
-          description: v.optional(v.string()),
-          dependencies: v.array(v.string()),
-        }))),
-        note: v.optional(v.string()),
-      })
-    ),
+    // The contents: gzipped JSON in its own row (lib/diagram-content.ts).
+    // Unset only on rows from before 31 Dec 2026, which hold the legacy fields.
+    contentId: v.optional(v.id("diagramContents")),
+    tables: v.optional(v.any()),
+    relationships: v.optional(v.any()),
+    areas: v.optional(v.any()),
+    notes: v.optional(v.any()),
+    enums: v.optional(v.any()),
+    tableGroups: v.optional(v.any()),
+    project: v.optional(v.any()),
   })
     .index("by_diagram", ["diagramId"])
-    .index("by_diagram_and_created", ["diagramId", "createdAt"]),
+    .index("by_diagram_and_created", ["diagramId", "createdAt"])
+    .index("by_diagram_and_kind", ["diagramId", "kind", "createdAt"]),
+
+  diagramContents: defineTable({
+    diagramId: v.id("diagrams"), // also for a version's row: whose data it is
+    data: v.bytes(),
+  }).index("by_diagram", ["diagramId"]),
 
   diagramPresence: defineTable({
     diagramId: v.id("diagrams"),

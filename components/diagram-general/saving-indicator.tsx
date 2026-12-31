@@ -66,7 +66,8 @@ export function SavingIndicator() {
   const isCloud = diagram.storage === "cloud";
   const conflict = cloudSyncStatus === "error" && cloudSyncErrorReason === "conflict";
   const notPro = cloudSyncStatus === "error" && cloudSyncErrorReason === "not-pro";
-  const syncError = cloudSyncStatus === "error" && !conflict && !notPro;
+  const tooLarge = cloudSyncStatus === "error" && cloudSyncErrorReason === "too-large";
+  const syncError = cloudSyncStatus === "error" && !conflict && !notPro && !tooLarge;
 
   // The chip: one tone and one short label, most urgent state first.
   let tone: Tone = "ok";
@@ -74,6 +75,9 @@ export function SavingIndicator() {
   if (isCloud && conflict) {
     tone = "warn";
     label = "Edited elsewhere";
+  } else if (isCloud && tooLarge) {
+    tone = "error";
+    label = "Too large to sync";
   } else if (isCloud && notPro) {
     tone = "warn";
     label = "Not syncing";
@@ -131,6 +135,15 @@ export function SavingIndicator() {
             <div className={cn(styles.problem, styles.problemWarn)}>
               <AlertCircle className="size-3.5" />
               <span>Cloud sync needs Pro. Your changes are saved on this device but not synced.</span>
+            </div>
+          )}
+          {tooLarge && (
+            <div className={cn(styles.problem, styles.problemError)}>
+              <AlertCircle className="size-3.5" />
+              <span>
+                This diagram is too large for cloud sync. Your changes are saved on this device; it syncs again once
+                it&apos;s smaller.
+              </span>
             </div>
           )}
           {syncError && (

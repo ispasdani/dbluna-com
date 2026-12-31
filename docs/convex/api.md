@@ -22,8 +22,8 @@ Every public function, the check it runs first, and what it does. As of 16 Nov 2
 | `get` | query | Owner or member | The diagram, or `null` (not an error) when the caller has no access, so the page can show its own message. |
 | `getAccess` | query | Owner or member | `{ role, ownerIsPro }` or `null`. Drives role- and owner-plan-aware client capabilities on `/d/[id]` and `MyDiagramsDialog`. |
 | `getMyRole` | query | None (signed-in) | The caller's role or `null`. For wording in the UI only; gates nothing. |
-| `list` | query | Signed in | The caller's diagrams. |
-| `update` | mutation | `requireProDiagramEditor` | Replaces the diagram's content. Refuses with `CONFLICT` if `expectedUpdatedAt` is stale. May take an `auto` version. |
+| `list` | query | Signed in | Id, name and `updatedAt` of the caller's diagrams. |
+| `update` | mutation | `requireProDiagramEditor` | Replaces the diagram's name, camera and compressed content. Refuses with `CONFLICT` if `expectedUpdatedAt` is stale, `TOO_LARGE` over 1 MB. May take an `auto` version. |
 | `deleteDiagram` | mutation | Owner | Soft delete. |
 
 ## Collaboration
@@ -45,7 +45,7 @@ Every public function, the check it runs first, and what it does. As of 16 Nov 2
 | `list` | query | `requireProDiagramViewer` | The diagram's versions, newest first. |
 | `restore` | mutation | `requireProDiagramEditor` | Writes a version back as the current state. Every existing version is kept. |
 
-`insertVersion`, `maybeAutoSnapshot` and `pruneOldAutoVersions` are helpers called by `diagrams.create` and `update`.
+`insertVersion` and `maybeAutoSnapshot` are helpers called by `diagrams.create` and `update`. `convex/diagramContents.ts` holds the helpers that read and write content rows, and `convertLegacy` (internal, run by hand).
 
 ## Users and AI credits (`convex/users.ts`)
 
@@ -59,7 +59,7 @@ Every public function, the check it runs first, and what it does. As of 16 Nov 2
 | `noteKeyCheck` | mutation | `requireSignedIn` | Counts an own-key check against its hourly limit (`KEY_CHECKS_PER_HOUR`, `lib/rate-limits.ts`). Error: `RATE_LIMITED`. |
 | `settleAiCredits` | mutation | Signed in (deliberately not Pro, so a turn that started before a lapse still settles) | Consumes the reservation and charges the real cost, capped at one turn. |
 | `getByClerkIdInternal` | internal | | |
-| `createUser`, `updateUser`, `applySubscriptionEvent`, `deleteUser` | internal | | Called by the Clerk webhook. |
+| `createUser`, `updateUser`, `applySubscriptionEvent`, `deleteUser` | internal | | Called by the Clerk webhook. `deleteUser` works in batches and reschedules itself until everything is gone. |
 
 ## AI chat history (`convex/aiChatMessages.ts`)
 
