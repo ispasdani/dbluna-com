@@ -248,8 +248,7 @@ export function TopNavbar({ readOnly = false }: TopNavbarProps) {
     setIsHistoryOpen(true);
   };
 
-  // JSON, SQL scripts and CSV are read in the browser and free; live
-  // databases and BACPAC go through our servers and stay Pro.
+  // JSON, SQL scripts and CSV are free; live databases and BACPAC are Pro.
   const handleImportClick = () => {
     fileInputRef.current?.click();
   };

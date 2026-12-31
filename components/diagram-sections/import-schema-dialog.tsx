@@ -33,7 +33,7 @@ import {
   type SqlImportResult,
 } from "@/lib/parser/sql-import";
 import dagre from "@dagrejs/dagre";
-import JSZip from "jszip";
+import { importBacpac } from "@/lib/import-bacpac";
 import {
   Database,
   Server,
@@ -72,19 +72,18 @@ export type ImportSchemaTab =
   | "bacpac";
 
 /**
- * Sources read on our servers (/api/import-schema, /api/import-bacpac), which
- * stay Pro. SQL scripts and CSV are parsed in the browser and are free
- * (docs/plans/byok-and-free-tier-plan.md §5). The routes check Pro
- * themselves; this only decides what the UI offers.
+ * Imports that come with Pro. Live databases go through /api/import-schema,
+ * which checks Pro itself. BACPAC is read in the browser, so this lock is its
+ * only check: a deliberate trade-off (docs/decisions.md §10).
  */
-const SERVER_IMPORT_SOURCES: ReadonlySet<ImportSchemaTab> = new Set([
+const PRO_IMPORT_SOURCES: ReadonlySet<ImportSchemaTab> = new Set([
   "postgresql",
   "sqlserver",
   "bacpac",
 ]);
 
 export function importNeedsPro(source: ImportSchemaTab): boolean {
-  return SERVER_IMPORT_SOURCES.has(source);
+  return PRO_IMPORT_SOURCES.has(source);
 }
 
 interface ImportSchemaDialogProps {
@@ -919,11 +918,7 @@ function BacpacImportTab() {
   const [message, setMessage] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const pendingDataRef = useRef<Pick<BacpacModel, "tables" | "relationships" | "objects">>({
-    tables: [],
-    relationships: [],
-    objects: [],
-  });
+  const [model, setModel] = useState<BacpacModel | null>(null);
   const [preview, setPreview] = useState<
     { tableName: string; columns: string[] }[] | null
   >(null);
@@ -943,36 +938,13 @@ function BacpacImportTab() {
   const handleConnect = async () => {
     if (!file) return;
     setStatus("loading");
-    setMessage("");
     setPreview(null);
+    setModel(null);
 
     try {
-      setMessage("Extracting model.xml locally...");
-      const zip = new JSZip();
-      const loadedZip = await zip.loadAsync(file);
-      const xmlFile = loadedZip.file("model.xml");
-
-      if (!xmlFile) {
-        throw new Error("Could not find model.xml inside this BACPAC file");
-      }
-
-      // We extract it strictly as a Blob to easily POST to backend
-      const xmlBlob = await xmlFile.async("blob");
-
-      setMessage("Parsing database schema...");
-      const res = await fetch("/api/import-bacpac", {
-        method: "POST",
-        headers: { "Content-Type": "text/xml" },
-        body: xmlBlob,
-      });
-
-      const result: ({ success: true } & BacpacModel) | { success: false; error?: string } = await res.json();
-      if (!result?.success) {
-        throw new Error(result?.error ?? "Unknown error");
-      }
-
-      const rawTables = result.tables ?? [];
-      const relationships = result.relationships ?? [];
+      setMessage("Reading the schema in your browser...");
+      const result = await importBacpac(file);
+      const { tables: rawTables, relationships } = result;
 
       setPreview(
         rawTables.map((t) => ({
@@ -986,8 +958,7 @@ function BacpacImportTab() {
         (result.unresolvedForeignKeys ? ` Could not resolve ${result.unresolvedForeignKeys} foreign key(s).` : "") +
         (result.unsupportedObjects ? ` Skipped ${result.unsupportedObjects} unsupported object(s), including ${result.unsupportedExamples.join(", ")}.` : ""),
       );
-
-      pendingDataRef.current = { tables: rawTables, relationships, objects: result.objects };
+      setModel(result);
     } catch (err: unknown) {
       setStatus("error");
       setMessage(
@@ -999,7 +970,8 @@ function BacpacImportTab() {
   };
 
   const handleImport = () => {
-    const { tables: rawTables, relationships, objects } = pendingDataRef.current;
+    if (!model) return;
+    const { tables: rawTables, relationships, objects } = model;
     if (!rawTables.length && !objects.length) return;
 
     const canvasTables: CanvasTable[] = rawTables.map((t, i) => ({
@@ -1076,7 +1048,7 @@ function BacpacImportTab() {
       `Imported ${canvasTables.length} table(s), ${objects.length} other schema object(s), and ${canvasRelationships.length} relationship(s).`,
     );
     setPreview(null);
-    pendingDataRef.current = { tables: [], relationships: [], objects: [] };
+    setModel(null);
     setFile(null);
   };
 
@@ -1103,7 +1075,7 @@ function BacpacImportTab() {
           </Button>
           <Button
             onClick={handleImport}
-            disabled={status !== "success" || (!preview?.length && !pendingDataRef.current.objects.length)}
+            disabled={status !== "success" || (!preview?.length && !model?.objects.length)}
             size="lg"
             className={IMPORT_ACTION}
           >
@@ -1634,7 +1606,7 @@ const SOURCE_HINTS: Record<ImportSchemaTab, string> = {
   bacpac: "SQL Server export",
 };
 
-/** In place of a server-side source for Free users: what it does, and Pro. */
+/** In place of a Pro source for Free users: what it does, and Pro. */
 function ProImportGate({ source }: { source: ImportSchemaTab }) {
   const label = SOURCES.find((s) => s.id === source)?.label ?? "This import";
   return (
@@ -1645,7 +1617,7 @@ function ProImportGate({ source }: { source: ImportSchemaTab }) {
       <b>{label} import is on Pro</b>
       <p>
         {source === "bacpac"
-          ? "BACPAC files are read on our servers, so this import comes with Pro."
+          ? "Turn a SQL Server .bacpac export into a documented diagram, with its indexes, views and other objects. The file is read in your browser and never uploaded."
           : "DBLuna connects to your database from our servers, so live imports come with Pro."}{" "}
         SQL scripts and CSV files import for free.
       </p>

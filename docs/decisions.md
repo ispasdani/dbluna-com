@@ -66,6 +66,8 @@ Detail: `archive/release-1-0/dbml-docs-integration-plan.md`.
 
 BACPAC import reads only `model.xml` (the schema), never the table data in the archive. Extraction, search, diagrams and the docs export are deterministic code. SQL Server specifics (indexes, views, procedures, functions, defaults, computed columns, descriptions) are kept on the diagram so docs and the canvas come from the same saved diagram.
 
+Since 29 Dec 2026 the file is read in a browser worker instead of being posted to `/api/import-bacpac`, which is gone. Vercel caps request bodies at about 4.5 MB, so large schemas would have failed. The trade-off: the Pro lock on this import is now browser-only and a technical user can get around it. That costs us nothing to serve, and cloud sync and Luna credits are still checked on the server.
+
 Detail: `archive/release-1-0/bacpac-schema-documentation-plan.md`.
 
 ## 11. Large schemas: hide by group, show stubs
@@ -82,7 +84,7 @@ Detail: `archive/desktop-and-local-first/`.
 
 ## 13. Free runs locally; Pro pays for our servers and our AI
 
-Decided 27 Dec 2026. Anything that runs in the browser is free: the canvas, code editor, DBML Docs, Reporting Handoff, SQL/CSV/JSON import, exports and share links, still capped at 5 diagrams of 20 tables. Anything that runs on our infrastructure is Pro: cloud sync, collaboration, version history, live PostgreSQL and SQL Server import, BACPAC import, and Luna on included credits.
+Decided 27 Dec 2026. Anything that runs in the browser is free: the canvas, code editor, DBML Docs, Reporting Handoff, SQL/CSV/JSON import, exports and share links, still capped at 5 diagrams of 20 tables. Anything that runs on our infrastructure is Pro: cloud sync, collaboration, version history, live PostgreSQL and SQL Server import, and Luna on included credits. BACPAC import is the exception: it runs in the browser but is sold with Pro (§10).
 
 Luna is open to every signed-in user on their own key (OpenAI, Anthropic, Google or OpenRouter). The key stays in the browser, in its own IndexedDB database and scoped by Clerk user id. It travels in a request header through `/api/ai-chat`, which uses it for that request only and never stores or logs it. Own-key turns skip credits, the Pro check and the global spend breaker, and share the 10-a-minute rate limit. Pro users get credits by default and can switch to their own key.
 

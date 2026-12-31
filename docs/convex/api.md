@@ -90,5 +90,4 @@ Every public function, the check it runs first, and what it does. As of 16 Nov 2
 |---|---|---|
 | `POST /api/ai-chat` | Clerk `auth()`; credits: Pro via `getCurrentUserPlan`, then `reserveAiCredit`; own key (`ai.mode: "byok"` + `x-dbluna-ai-key` header): `noteAiTurn` | Credits: streams the Gemini reply with the diagram tools, then settles. Own key: streams from the user's provider (OpenAI, Anthropic, Google, OpenRouter) with the same tools; nothing metered. A non-Pro credits request gets `403 AI_KEY_REQUIRED`. |
 | `POST /api/ai-chat/verify` | Clerk `auth()`, then `noteKeyCheck` (30 an hour) | Checks an own key against the provider's free metadata endpoint and returns the models it can use. |
-| `POST /api/import-bacpac` | Clerk `auth()` | Parses an uploaded BACPAC. |
 | `POST /api/import-schema` | Clerk `auth()`, then Pro via `getCurrentUserPlan` (while `EDITING_GATE_ENABLED`), then `noteDatabaseImport` (20 an hour); in production, `resolvePublicHost` | Connects to a PostgreSQL or SQL Server host and reads its schema. In production only public addresses, pinned to the checked IP. |

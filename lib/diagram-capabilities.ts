@@ -71,7 +71,7 @@ export function canRoleEditDiagram(
  *   panels, DBML Docs, local exports, local file imports and URL share links,
  *   capped at `FREE_MAX_DIAGRAMS` (5) and `FREE_MAX_TABLES_PER_DIAGRAM` (20).
  *   Pro unlocks unlimited diagrams/tables, Cloud Sync, Collaboration, Version
- *   History, server-side imports (live databases, BACPAC) and Luna AI credits
+ *   History, live database and BACPAC imports and Luna AI credits
  *   (Luna with their own key is open to anyone signed in).
  * - Cloud diagrams (`isCloudDiagram`): matches `requireProDiagramEditor`
  *   (caller's diagram role + diagram owner's Pro plan), and cleanly locks a

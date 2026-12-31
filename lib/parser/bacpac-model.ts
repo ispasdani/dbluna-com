@@ -1,6 +1,5 @@
 import sax from "sax";
 import { qualifySqlServerTable } from "@/lib/schema-namespace";
-import type { Readable } from "node:stream";
 import type { Relationship, SqlServerIndex, SqlServerObject } from "@/store/useCanvasStore";
 
 interface ModelElement {
@@ -77,12 +76,13 @@ function action(value = "0"): Relationship["onDelete"] | undefined {
   return actions[value.toLowerCase().replace(/[ _]/g, "")];
 }
 
-export async function parseBacpacModel(input: Readable) {
+/** Takes model.xml in chunks, so the whole text never has to be in memory. */
+export function createBacpacModelParser() {
   const roots: ModelElement[] = [];
   const stack: Array<{ element?: ModelElement; relationship?: string; property?: string; text?: string }> = [];
-  const parser = sax.createStream(true);
+  const parser = sax.parser(true);
 
-  parser.on("opentag", (node) => {
+  parser.onopentag = (node) => {
     const tag = node.name.split(":").at(-1);
     const name = String(node.attributes.Name ?? "");
     const owner = stack.findLast((frame) => frame.element)?.element;
@@ -113,35 +113,42 @@ export async function parseBacpacModel(input: Readable) {
       }
       stack.push(tag === "Value" ? { text: "" } : {});
     }
-  });
+  };
   const appendText = (text: string) => {
     const frame = stack.at(-1);
     if (frame?.text !== undefined) frame.text += text;
   };
-  parser.on("text", appendText);
-  parser.on("cdata", appendText);
-  parser.on("closetag", () => {
+  parser.ontext = appendText;
+  parser.oncdata = appendText;
+  parser.onclosetag = () => {
     const frame = stack.pop();
     const property = stack.at(-1)?.property;
     if (frame?.text !== undefined && property) {
       stack.findLast((item) => item.element)?.element?.properties.set(property, frame.text);
     }
-  });
+  };
 
-  await new Promise<void>((resolve, reject) => {
-    parser.once("error", (error) => {
-      input.unpipe(parser);
-      input.destroy();
-      reject(error);
-    });
-    input.once("error", reject);
-    parser.once("end", resolve);
-    input.pipe(parser);
-  });
+  parser.onerror = (error) => {
+    throw error;
+  };
 
+  return {
+    /** Throws on malformed XML. */
+    write(chunk: string) {
+      parser.write(chunk);
+    },
+    end() {
+      parser.close();
+      return buildModel(roots);
+    },
+  };
+}
+
+function buildModel(roots: ModelElement[]) {
   const objectKinds = new Map<string, NonNullable<SqlServerObject["kind"]>>([
     ["SqlUserDefinedDataType", "Type"], ["SqlUserDefinedType", "Type"], ["SqlTableType", "Type"],
     ["SqlProcedure", "Procedure"], ["SqlScalarFunction", "Function"], ["SqlTableValuedFunction", "Function"],
+    ["SqlInlineTableValuedFunction", "Function"], ["SqlMultiStatementTableValuedFunction", "Function"],
     ["SqlDmlTrigger", "Trigger"], ["SqlDdlTrigger", "Trigger"],
     ["SqlSequence", "Sequence"], ["SqlSynonym", "Synonym"],
   ]);
@@ -286,4 +293,4 @@ export async function parseBacpacModel(input: Readable) {
   };
 }
 
-export type BacpacModel = Awaited<ReturnType<typeof parseBacpacModel>>;
+export type BacpacModel = ReturnType<typeof buildModel>;

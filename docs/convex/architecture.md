@@ -56,7 +56,7 @@ On cloud diagrams `use-cloud-ai-chat-sync` stores messages in `aiChatMessages`.
 ## Import
 
 - **PostgreSQL / SQL Server**: `/api/import-schema` (signed in and Pro) connects with `pg` or `mssql` from the server and reads the catalog. In production `lib/network-guard.ts` refuses private and internal addresses.
-- **BACPAC**: `/api/import-bacpac` unzips with `jszip` and reads `model.xml` with `sax` (`lib/parser/bacpac-model.ts`). Table data in the archive is never read.
+- **BACPAC**: a browser worker (`lib/bacpac.worker.ts`) unzips with `jszip` and reads `model.xml` with `sax` (`lib/parser/bacpac-model.ts`). Nothing is uploaded, and table data in the archive is never read. Pro, checked in the import dialog only.
 - **CSV, JSON, DBML, SQL**: parsed in the browser.
 
 Every source returns tables and relationships that are laid out with dagre and merged onto the canvas.
