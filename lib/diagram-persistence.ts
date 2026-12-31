@@ -1,8 +1,10 @@
 import { ConvexError } from "convex/values";
 import { convex } from "@/lib/convex-client";
 import { api } from "@/convex/_generated/api";
-import type { Doc, Id } from "@/convex/_generated/dataModel";
-import type { DiagramData, Relationship } from "@/store/useCanvasStore";
+import type { FunctionReturnType } from "convex/server";
+import type { Id } from "@/convex/_generated/dataModel";
+import { decodeDiagramContent, DiagramTooLargeError, encodeDiagramContent } from "@/lib/diagram-content";
+import type { DiagramData } from "@/store/useCanvasStore";
 import type { Camera } from "@/store/useEditorStore";
 
 // The Convex-facing half of the local/cloud persistence seam. Local
@@ -14,7 +16,7 @@ export type CloudDiagramPayload = Pick<
   "name" | "tables" | "notes" | "areas" | "relationships" | "enums" | "tableGroups" | "project"
 > & { camera: Camera };
 
-export type CloudFailureReason = "not-pro" | "unauthorized" | "network" | "unknown" | "conflict";
+export type CloudFailureReason = "not-pro" | "unauthorized" | "network" | "unknown" | "conflict" | "too-large";
 
 export type CloudPullResult =
   | {
@@ -40,9 +42,11 @@ export type CloudCreateResult =
 // AuthRequired — Convex redacts non-ConvexError messages before they reach
 // the client) fall back to a network/unknown guess.
 function classifyError(err: unknown): CloudFailureReason {
+  if (err instanceof DiagramTooLargeError) return "too-large";
   if (err instanceof ConvexError) {
     const message = typeof err.data === "string" ? err.data : String(err.message ?? "");
     if (message === "CONFLICT") return "conflict";
+    if (message === "TOO_LARGE") return "too-large";
     if (message.includes("Upgrade to Pro")) return "not-pro";
     if (message.includes("access") || message.includes("Sign in") || message.includes("not found")) {
       return "unauthorized";
@@ -60,25 +64,15 @@ function toCloudId(id: string): Id<"diagrams"> {
 // Shared by pullCloudDiagram (one-shot) and use-cloud-reconciliation's live
 // useQuery subscription (Phase B §2) so the Convex-doc → DiagramData mapping
 // only lives in one place.
+// Throws if the content can't be read, e.g. a newer version of the app wrote it.
 export function mapCloudDoc(
-  doc: Doc<"diagrams">
+  doc: NonNullable<FunctionReturnType<typeof api.diagrams.get>>
 ): { data: Omit<DiagramData, "storage" | "cloudId" | "lastSyncedAt">; camera: Camera; remoteUpdatedAt: number } {
-  const { camera, ...rest } = doc;
   return {
     data: {
-      name: rest.name,
-      updatedAt: rest.updatedAt,
-      tables: rest.tables,
-      notes: rest.notes,
-      areas: rest.areas,
-      // Convex's validator uses plain v.string() for these fields (avoids
-      // duplicating the full literal-union type server-side); the data
-      // always originates from client pushes that already conform to the
-      // narrower client type, so this cast is safe.
-      relationships: rest.relationships as Relationship[],
-      enums: rest.enums ?? [],
-      tableGroups: rest.tableGroups ?? [],
-      project: rest.project ?? null,
+      name: doc.name,
+      updatedAt: doc.updatedAt,
+      ...decodeDiagramContent(doc.content),
       // Convex never stores these — they're local view prefs, not document
       // data. Placeholders only to satisfy DiagramData's shape; callers MUST
       // override these three with the diagram's existing local values before
@@ -87,9 +81,14 @@ export function mapCloudDoc(
       snapToGrid: false,
       isFocusModeEnabled: true,
     },
-    camera,
-    remoteUpdatedAt: rest.updatedAt,
+    camera: doc.camera,
+    remoteUpdatedAt: doc.updatedAt,
   };
+}
+
+/** What diagrams.create and update take. Throws DiagramTooLargeError. */
+export function toCloudArgs(payload: CloudDiagramPayload) {
+  return { name: payload.name, camera: payload.camera, content: encodeDiagramContent(payload) };
 }
 
 export async function pullCloudDiagram(cloudId: string): Promise<CloudPullResult> {
@@ -110,15 +109,7 @@ export async function pushCloudDiagram(
   try {
     const result = await convex.mutation(api.diagrams.update, {
       diagramId: toCloudId(cloudId),
-      name: payload.name,
-      tables: payload.tables,
-      notes: payload.notes,
-      areas: payload.areas,
-      relationships: payload.relationships,
-      enums: payload.enums,
-      tableGroups: payload.tableGroups,
-      project: payload.project, // null clears it
-      camera: payload.camera,
+      ...toCloudArgs(payload),
       expectedUpdatedAt,
     });
     return { ok: true, remoteUpdatedAt: result.updatedAt };
@@ -127,24 +118,9 @@ export async function pushCloudDiagram(
   }
 }
 
-export async function createCloudDiagram(
-  name: string,
-  payload: CloudDiagramPayload
-): Promise<CloudCreateResult> {
+export async function createCloudDiagram(payload: CloudDiagramPayload): Promise<CloudCreateResult> {
   try {
-    const result = await convex.mutation(api.diagrams.create, {
-      name,
-      initialData: {
-        tables: payload.tables,
-        relationships: payload.relationships,
-        areas: payload.areas,
-        notes: payload.notes,
-        enums: payload.enums,
-        tableGroups: payload.tableGroups,
-        project: payload.project ?? undefined,
-        camera: payload.camera,
-      },
-    });
+    const result = await convex.mutation(api.diagrams.create, toCloudArgs(payload));
     return { ok: true, cloudId: result.diagramId, remoteUpdatedAt: result.updatedAt };
   } catch (err) {
     return { ok: false, reason: classifyError(err) };
@@ -199,9 +175,7 @@ export async function leaveCloudDiagram(
 export async function listCloudDiagrams(): Promise<Array<{ cloudId: string; name: string; updatedAt: number }>> {
   try {
     const docs = await convex.query(api.diagrams.list, {});
-    return docs
-      .filter((d): d is NonNullable<typeof d> => d !== null)
-      .map((d) => ({ cloudId: d._id, name: d.name, updatedAt: d.updatedAt }));
+    return docs.map((d) => ({ cloudId: d._id, name: d.name, updatedAt: d.updatedAt }));
   } catch {
     return [];
   }

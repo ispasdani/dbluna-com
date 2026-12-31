@@ -1,6 +1,5 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import type { Doc } from "./_generated/dataModel";
 import { ConvexError } from "convex/values";
 import {
   getDiagramViewer,
@@ -8,160 +7,15 @@ import {
   requireSignedInPro,
   requireProDiagramEditor,
 } from "./guards";
+import { insertContent, NO_LEGACY_FIELDS, readContent, replaceContent } from "./diagramContents";
 import { insertVersion, maybeAutoSnapshot } from "./diagramVersions";
 
 const generatePublicId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 16);
 
-export const create = mutation({
-  args: {
-    name: v.string(),
-    description: v.optional(v.string()), // Not in schema but useful to accept (will just ignore if not in schema)
-    // Optional initial state (e.g. from a template)
-    tables: v.optional(v.array(v.any())), // We use v.any() for strictly passed inputs to avoid massive arg validation duplication, but we assume they match Schema.schema.diagrams.tables
-    // Actually, let's use the strict types for args to be safe?
-    // It's very verbose to repeat the entire strict object structure in args.
-    // standard practice: use strict args or accept a big object.
-    // For now I'll use strict args to match the schema I defined!
+const cameraValidator = v.object({ x: v.number(), y: v.number(), zoom: v.number() });
 
-    // We'll accept partial initial state
-    initialData: v.optional(
-      v.object({
-        tables: v.array(
-          v.object({
-            id: v.string(),
-            name: v.string(),
-            x: v.number(),
-            y: v.number(),
-            color: v.string(),
-            isLocked: v.optional(v.boolean()),
-            comment: v.optional(v.string()),
-            description: v.optional(v.string()),
-            primaryKey: v.optional(v.array(v.string())),
-            sqlServerIndexes: v.optional(v.array(v.object({
-              name: v.string(),
-              kind: v.union(v.literal("index"), v.literal("unique constraint")),
-              columns: v.array(v.string()),
-              includedColumns: v.array(v.string()),
-              unique: v.boolean(),
-              filter: v.optional(v.string()),
-            }))),
-            columns: v.array(
-              v.object({
-                id: v.string(),
-                name: v.string(),
-                type: v.string(),
-                isPrimaryKey: v.boolean(),
-                isNotNull: v.boolean(),
-                isUnique: v.boolean(),
-                isAutoIncrement: v.boolean(),
-                defaultExpression: v.optional(v.string()),
-                computedExpression: v.optional(v.string()),
-                description: v.optional(v.string()),
-              }),
-            ),
-          }),
-        ),
-        relationships: v.array(
-          v.object({
-            id: v.string(),
-            name: v.string(),
-            sourceTableId: v.string(),
-            sourceColumnId: v.string(),
-            targetTableId: v.string(),
-            targetColumnId: v.string(),
-            sourceColumnIds: v.optional(v.array(v.string())),
-            targetColumnIds: v.optional(v.array(v.string())),
-            cardinality: v.string(),
-            onUpdate: v.string(),
-            onDelete: v.string(),
-          }),
-        ),
-        areas: v.optional(
-          v.array(
-            v.object({
-              id: v.string(),
-              x: v.number(),
-              y: v.number(),
-              width: v.number(),
-              height: v.number(),
-              title: v.string(),
-              color: v.string(),
-              isLocked: v.boolean(),
-              zIndex: v.number(),
-            }),
-          ),
-        ),
-        notes: v.optional(
-          v.array(
-            v.object({
-              id: v.string(),
-              x: v.number(),
-              y: v.number(),
-              width: v.number(),
-              height: v.number(),
-              title: v.string(),
-              content: v.string(),
-              color: v.string(),
-              isLocked: v.boolean(),
-            }),
-          ),
-        ),
-        enums: v.optional(
-          v.array(
-            v.object({
-              id: v.string(),
-              name: v.string(),
-              note: v.optional(v.string()),
-              values: v.array(
-                v.object({
-                  name: v.string(),
-                  note: v.optional(v.string()),
-                }),
-              ),
-            }),
-          ),
-        ),
-        tableGroups: v.optional(
-          v.array(
-            v.object({
-              id: v.string(),
-              name: v.string(),
-              tableNames: v.array(v.string()),
-            }),
-          ),
-        ),
-        project: v.optional(
-          v.object({
-            name: v.optional(v.string()),
-            databaseType: v.optional(v.string()),
-            sqlServerViews: v.optional(v.array(v.object({
-              schema: v.optional(v.string()),
-              name: v.string(),
-              definition: v.optional(v.string()),
-              description: v.optional(v.string()),
-              dependencies: v.array(v.string()),
-            }))),
-            sqlServerObjects: v.optional(v.array(v.object({
-              kind: v.optional(v.union(v.literal("Type"), v.literal("Procedure"), v.literal("Function"), v.literal("Trigger"), v.literal("Sequence"), v.literal("Synonym"))),
-              schema: v.optional(v.string()),
-              name: v.string(),
-              definition: v.optional(v.string()),
-              description: v.optional(v.string()),
-              dependencies: v.array(v.string()),
-            }))),
-            note: v.optional(v.string()),
-          }),
-        ),
-        camera: v.optional(
-          v.object({
-            x: v.number(),
-            y: v.number(),
-            zoom: v.number(),
-          }),
-        ),
-      }),
-    ),
-  },
+export const create = mutation({
+  args: { name: v.string(), content: v.bytes(), camera: cameraValidator },
   handler: async (ctx, args) => {
     const { user } = await requireSignedInPro(ctx);
     const now = Date.now();
@@ -172,16 +26,10 @@ export const create = mutation({
       createdAt: now,
       updatedAt: now,
       publicId: generatePublicId(),
-      tables: args.initialData?.tables ?? [],
-      relationships: args.initialData?.relationships ?? [],
-      areas: args.initialData?.areas ?? [],
-      notes: args.initialData?.notes ?? [],
-      enums: args.initialData?.enums ?? [],
-      tableGroups: args.initialData?.tableGroups ?? [],
-      project: args.initialData?.project,
-      camera: args.initialData?.camera ?? { x: 0, y: 0, zoom: 1 },
+      camera: args.camera,
       isDeleted: false,
     });
+    await ctx.db.patch(diagramId, { contentId: await insertContent(ctx, diagramId, args.content) });
 
     // Add to members
     await ctx.db.insert("diagramMembers", {
@@ -197,8 +45,14 @@ export const create = mutation({
     // (fresh creation, or a local diagram promoted via saveToCloud), it
     // gets a "promotion" version so there's always something to restore
     // to as version 1.
-    const diagram = await ctx.db.get(diagramId);
-    if (diagram) await insertVersion(ctx, diagram, user._id, "promotion");
+    await insertVersion(ctx, {
+      diagramId,
+      name: args.name,
+      camera: args.camera,
+      contentId: await insertContent(ctx, diagramId, args.content),
+      createdBy: user._id,
+      kind: "promotion",
+    });
 
     return { diagramId, updatedAt: now };
   },
@@ -235,7 +89,12 @@ export const get = query({
 
     const diagram = await ctx.db.get(args.diagramId);
     if (!diagram || diagram.isDeleted) return null;
-    return diagram;
+    return {
+      name: diagram.name,
+      updatedAt: diagram.updatedAt,
+      camera: diagram.camera,
+      content: await readContent(ctx, diagram),
+    };
   },
 });
 
@@ -314,8 +173,9 @@ export const list = query({
       memberships.map((m) => ctx.db.get(m.diagramId)),
     );
 
-    // Filter out nulls or deleted
-    return diagrams.filter((d) => d && !d.isDeleted);
+    return diagrams
+      .filter((d) => d !== null && !d.isDeleted)
+      .map((d) => ({ _id: d!._id, name: d!.name, updatedAt: d!.updatedAt }));
   },
 });
 
@@ -323,148 +183,9 @@ export const list = query({
 export const update = mutation({
   args: {
     diagramId: v.id("diagrams"),
-    // We accept partial updates or full updates. For now assuming full state dump for simplicity of schema compliance
-    // But ideally we separate "metadata update" from "canvas update"
-    // Let's support canvas update fields:
-    tables: v.optional(
-      v.array(
-        v.object({
-          id: v.string(),
-          name: v.string(),
-          x: v.number(),
-          y: v.number(),
-          color: v.string(),
-          isLocked: v.optional(v.boolean()),
-          comment: v.optional(v.string()),
-          description: v.optional(v.string()),
-          primaryKey: v.optional(v.array(v.string())),
-          sqlServerIndexes: v.optional(v.array(v.object({
-            name: v.string(),
-            kind: v.union(v.literal("index"), v.literal("unique constraint")),
-            columns: v.array(v.string()),
-            includedColumns: v.array(v.string()),
-            unique: v.boolean(),
-            filter: v.optional(v.string()),
-          }))),
-          columns: v.array(
-            v.object({
-              id: v.string(),
-              name: v.string(),
-              type: v.string(),
-              isPrimaryKey: v.boolean(),
-              isNotNull: v.boolean(),
-              isUnique: v.boolean(),
-              isAutoIncrement: v.boolean(),
-              defaultExpression: v.optional(v.string()),
-              computedExpression: v.optional(v.string()),
-              description: v.optional(v.string()),
-            }),
-          ),
-        }),
-      ),
-    ),
-    relationships: v.optional(
-      v.array(
-        v.object({
-          id: v.string(),
-          name: v.string(),
-          sourceTableId: v.string(),
-          sourceColumnId: v.string(),
-          targetTableId: v.string(),
-          targetColumnId: v.string(),
-          sourceColumnIds: v.optional(v.array(v.string())),
-          targetColumnIds: v.optional(v.array(v.string())),
-          cardinality: v.string(),
-          onUpdate: v.string(),
-          onDelete: v.string(),
-        }),
-      ),
-    ),
-    areas: v.optional(
-      v.array(
-        v.object({
-          id: v.string(),
-          x: v.number(),
-          y: v.number(),
-          width: v.number(),
-          height: v.number(),
-          title: v.string(),
-          color: v.string(),
-          isLocked: v.boolean(),
-          zIndex: v.number(),
-        }),
-      ),
-    ),
-    notes: v.optional(
-      v.array(
-        v.object({
-          id: v.string(),
-          x: v.number(),
-          y: v.number(),
-          width: v.number(),
-          height: v.number(),
-          title: v.string(),
-          content: v.string(),
-          color: v.string(),
-          isLocked: v.boolean(),
-        }),
-      ),
-    ),
-    camera: v.optional(
-      v.object({
-        x: v.number(),
-        y: v.number(),
-        zoom: v.number(),
-      }),
-    ),
-    enums: v.optional(
-      v.array(
-        v.object({
-          id: v.string(),
-          name: v.string(),
-          note: v.optional(v.string()),
-          values: v.array(
-            v.object({
-              name: v.string(),
-              note: v.optional(v.string()),
-            }),
-          ),
-        }),
-      ),
-    ),
-    tableGroups: v.optional(
-      v.array(
-        v.object({
-          id: v.string(),
-          name: v.string(),
-          tableNames: v.array(v.string()),
-        }),
-      ),
-    ),
-    // null removes it; leaving it out keeps it.
-    project: v.optional(
-      v.union(v.null(), v.object({
-        name: v.optional(v.string()),
-        databaseType: v.optional(v.string()),
-        sqlServerViews: v.optional(v.array(v.object({
-          schema: v.optional(v.string()),
-          name: v.string(),
-          definition: v.optional(v.string()),
-          description: v.optional(v.string()),
-          dependencies: v.array(v.string()),
-        }))),
-        sqlServerObjects: v.optional(v.array(v.object({
-          kind: v.optional(v.union(v.literal("Type"), v.literal("Procedure"), v.literal("Function"), v.literal("Trigger"), v.literal("Sequence"), v.literal("Synonym"))),
-          schema: v.optional(v.string()),
-          name: v.string(),
-          definition: v.optional(v.string()),
-          description: v.optional(v.string()),
-          dependencies: v.array(v.string()),
-        }))),
-        note: v.optional(v.string()),
-      })),
-    ),
-    name: v.optional(v.string()),
+    name: v.string(),
+    content: v.bytes(),
+    camera: cameraValidator,
     expectedUpdatedAt: v.number(),
     // version-history-plan.md §2 "Manual": when present, snapshot the
     // post-patch state as a named, never-pruned version. Distinct from
@@ -487,41 +208,38 @@ export const update = mutation({
       throw new ConvexError("CONFLICT");
     }
 
-    // Auto-snapshot check (version-history-plan.md §2): must run before
-    // the patch below, against the pre-patch `diagram` doc — this is
-    // "the state about to be overwritten," not the new one. No-ops
-    // unless the newest version row (of any kind) is stale enough.
-    await maybeAutoSnapshot(ctx, diagram, user._id);
+    // Auto-snapshot check (version-history-plan.md §2): keeps "the state
+    // about to be overwritten," not the new one. No-ops unless the newest
+    // version row (of any kind) is stale enough.
+    const snapshotted = await maybeAutoSnapshot(ctx, diagram, user._id);
 
-    // Construct patch
-    const patch: Partial<Doc<"diagrams">> & { updatedAt: number } = {
-      updatedAt: Date.now(),
-    };
-    if (args.name) patch.name = args.name;
-    if (args.tables) patch.tables = args.tables;
-    if (args.relationships) patch.relationships = args.relationships;
-    if (args.areas) patch.areas = args.areas;
-    if (args.notes) patch.notes = args.notes;
-    if (args.camera) patch.camera = args.camera;
-    if (args.enums) patch.enums = args.enums;
-    if (args.tableGroups) patch.tableGroups = args.tableGroups;
-    if (args.project !== undefined) patch.project = args.project ?? undefined;
+    // A snapshot takes over the old content row, so the diagram needs a new one.
+    let contentId = snapshotted ? undefined : diagram.contentId;
+    if (contentId) await replaceContent(ctx, contentId, diagram._id, args.content);
+    else contentId = await insertContent(ctx, diagram._id, args.content);
 
-    await ctx.db.patch(args.diagramId, patch);
+    const updatedAt = Date.now();
+    await ctx.db.patch(args.diagramId, {
+      name: args.name,
+      camera: args.camera,
+      contentId,
+      updatedAt,
+      ...NO_LEGACY_FIELDS,
+    });
 
     if (args.versionLabel) {
-      const patched = await ctx.db.get(args.diagramId);
-      if (patched)
-        await insertVersion(
-          ctx,
-          patched,
-          user._id,
-          "manual",
-          args.versionLabel,
-        );
+      await insertVersion(ctx, {
+        diagramId: diagram._id,
+        name: args.name,
+        camera: args.camera,
+        contentId: await insertContent(ctx, diagram._id, args.content),
+        createdBy: user._id,
+        kind: "manual",
+        label: args.versionLabel,
+      });
     }
 
-    return { updatedAt: patch.updatedAt as number };
+    return { updatedAt };
   },
 });
 

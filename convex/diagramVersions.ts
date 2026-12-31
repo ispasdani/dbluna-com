@@ -3,6 +3,7 @@ import { ConvexError } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
+import { insertContent, NO_LEGACY_FIELDS, readContent } from "./diagramContents";
 import { getProDiagramViewer, requireProDiagramEditor } from "./guards";
 
 // docs/archive/release-1-0/version-history-plan.md — decisions: 30 min auto-snapshot gap
@@ -15,62 +16,64 @@ const MAX_AUTO_VERSIONS = 20;
 // own mutation handlers so snapshotting stays in the same transaction as the
 // update/create/restore it's attached to. Exported for that reuse.
 
+/** Records a version that owns the content row it is given. */
 export async function insertVersion(
   ctx: MutationCtx,
-  diagram: Doc<"diagrams">,
-  createdBy: Id<"users">,
-  kind: "promotion" | "auto" | "manual",
-  label?: string
+  version: Pick<Doc<"diagramVersions">, "diagramId" | "name" | "camera" | "createdBy" | "kind" | "label"> & {
+    contentId: Id<"diagramContents">;
+  }
 ) {
-  await ctx.db.insert("diagramVersions", {
-    diagramId: diagram._id,
-    createdAt: Date.now(),
-    createdBy,
-    kind,
-    label,
-    name: diagram.name,
-    tables: diagram.tables,
-    relationships: diagram.relationships,
-    areas: diagram.areas,
-    notes: diagram.notes,
-    camera: diagram.camera,
-    enums: diagram.enums,
-    tableGroups: diagram.tableGroups,
-    project: diagram.project,
-  });
+  await ctx.db.insert("diagramVersions", { ...version, createdAt: Date.now() });
 }
 
-export async function pruneOldAutoVersions(ctx: MutationCtx, diagramId: Id<"diagrams">) {
+/**
+ * Keeps the diagram's current state as an auto version, handing over its
+ * content row: the caller must give the diagram a new one.
+ */
+async function snapshotCurrent(ctx: MutationCtx, diagram: Doc<"diagrams">, createdBy: Id<"users">) {
+  await insertVersion(ctx, {
+    diagramId: diagram._id,
+    name: diagram.name,
+    camera: diagram.camera,
+    contentId: diagram.contentId ?? (await insertContent(ctx, diagram._id, await readContent(ctx, diagram))),
+    createdBy,
+    kind: "auto",
+  });
+  await pruneOldAutoVersions(ctx, diagram._id);
+}
+
+async function pruneOldAutoVersions(ctx: MutationCtx, diagramId: Id<"diagrams">) {
   const autoVersions = await ctx.db
     .query("diagramVersions")
-    .withIndex("by_diagram_and_created", (q) => q.eq("diagramId", diagramId))
-    .filter((q) => q.eq(q.field("kind"), "auto"))
+    .withIndex("by_diagram_and_kind", (q) => q.eq("diagramId", diagramId).eq("kind", "auto"))
     .order("desc")
     .collect();
 
-  const toDelete = autoVersions.slice(MAX_AUTO_VERSIONS);
-  await Promise.all(toDelete.map((v) => ctx.db.delete(v._id)));
+  for (const version of autoVersions.slice(MAX_AUTO_VERSIONS)) {
+    if (version.contentId) await ctx.db.delete(version.contentId);
+    await ctx.db.delete(version._id);
+  }
 }
 
-// Called before diagrams.update applies its patch, with the pre-patch doc —
-// snapshots the state about to be overwritten, but only on the first push
-// after a gap (checked against the newest version row of ANY kind, so a
-// manual save resets this clock too, not just another auto one).
+// Called before diagrams.update writes, with the pre-write doc — snapshots the
+// state about to be overwritten, but only on the first push after a gap
+// (checked against the newest version row of ANY kind, so a manual save resets
+// this clock too, not just another auto one). True if it took a snapshot.
 export async function maybeAutoSnapshot(
   ctx: MutationCtx,
   diagram: Doc<"diagrams">,
   createdBy: Id<"users">
-) {
+): Promise<boolean> {
   const newest = await ctx.db
     .query("diagramVersions")
     .withIndex("by_diagram_and_created", (q) => q.eq("diagramId", diagram._id))
     .order("desc")
     .first();
 
-  if (newest && Date.now() - newest.createdAt < AUTO_SNAPSHOT_GAP_MS) return;
+  if (newest && Date.now() - newest.createdAt < AUTO_SNAPSHOT_GAP_MS) return false;
 
-  await insertVersion(ctx, diagram, createdBy, "auto");
-  await pruneOldAutoVersions(ctx, diagram._id);
+  await snapshotCurrent(ctx, diagram, createdBy);
+  return true;
 }
 
 export const list = query({
@@ -133,21 +136,17 @@ export const restore = mutation({
     // being restored to, or anything in between — the only deletion in this
     // whole feature is pruneOldAutoVersions trimming the single oldest auto
     // row past the cap, unrelated to which version was just restored.
-    await insertVersion(ctx, diagram, user._id, "auto");
-    await pruneOldAutoVersions(ctx, args.diagramId);
+    // Read first: pruning may delete the very version being restored.
+    const content = await readContent(ctx, version);
+    await snapshotCurrent(ctx, diagram, user._id);
 
     const now = Date.now();
     await ctx.db.patch(args.diagramId, {
       name: version.name,
-      tables: version.tables,
-      relationships: version.relationships,
-      areas: version.areas,
-      notes: version.notes,
       camera: version.camera,
-      enums: version.enums,
-      tableGroups: version.tableGroups,
-      project: version.project,
+      contentId: await insertContent(ctx, args.diagramId, content),
       updatedAt: now,
+      ...NO_LEGACY_FIELDS,
     });
 
     return { updatedAt: now };

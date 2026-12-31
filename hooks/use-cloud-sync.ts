@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useConvexAuth } from "convex/react";
 import { useCapabilities } from "@/components/diagram-general/capabilities-context";
+import { DiagramTooLargeError } from "@/lib/diagram-content";
 import { useCanvasStore } from "@/store/useCanvasStore";
 import { useUpgradeToastStore } from "@/store/useUpgradeToastStore";
 import {
@@ -43,12 +44,14 @@ export function useCloudSync(localId: string) {
     try {
       const payload = buildCloudPayload(localId);
       if (!payload) return;
-      const result = await createCloudDiagram(payload.name, payload);
+      const result = await createCloudDiagram(payload);
       if (result.ok) {
         useCanvasStore.getState().setDiagramCloudLink(localId, result.cloudId, result.remoteUpdatedAt);
         noteCloudCreated(localId, payload);
       } else if (result.reason === "not-pro" || result.reason === "unauthorized") {
         useUpgradeToastStore.getState().trigger("cloud-sync");
+      } else if (result.reason === "too-large") {
+        alert(new DiagramTooLargeError().message);
       } else {
         alert("Couldn't save to the cloud — please try again.");
       }
